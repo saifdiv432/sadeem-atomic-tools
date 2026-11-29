@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*$py.class
+rpmbuild/
+dist/
+*.rpm
+*.tar.gz
+gschemas.compiled

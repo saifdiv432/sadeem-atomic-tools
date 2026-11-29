@@ -1,0 +1,114 @@
+name: Build & Release RPM
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  test-and-rpm:
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+
+    steps:
+      - name: Install Fedora test & RPM build dependencies
+        run: |
+          dnf install -y \
+            git \
+            rpm-build \
+            desktop-file-utils \
+            python3 \
+            python3-gobject \
+            python3-pillow \
+            gtk4 \
+            libadwaita \
+            xorg-x11-server-Xvfb \
+            dbus-daemon
+
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Validate scripts & desktop files
+        run: |
+          set -e
+          for f in usr/bin/* usr/libexec/*; do
+            [ -f "$f" ] || continue
+            head1=$(head -n 1 "$f")
+            case "$head1" in
+              *bash*) bash -n "$f" ;;
+              *sh*)   sh -n "$f" ;;
+            esac
+          done
+          for d in usr/share/applications/*.desktop; do
+            desktop-file-validate "$d"
+          done
+
+      - name: Run unit & integration tests
+        run: |
+          export NO_AT_BRIDGE=1
+          export GDK_RENDERING=cairo
+          if command -v xvfb-run >/dev/null 2>&1; then
+            xvfb-run -a dbus-run-session -- python3 -B -m unittest discover -s tests -v
+          else
+            Xvfb :99 -screen 0 1280x720x24 &
+            XVFB_PID=$!
+            trap "kill ${XVFB_PID} || true" EXIT
+            DISPLAY=:99 dbus-run-session -- python3 -B -m unittest discover -s tests -v
+          fi
+
+      - name: Determine package version and build .rpm
+        id: build_rpm
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            PKG_VER="${GITHUB_REF#refs/tags/v}"
+          else
+            PKG_VER="$(rpmspec -q --qf '%{VERSION}\n' sadeem-atomic-tools.spec | head -n 1)"
+          fi
+          echo "version=${PKG_VER}" >> "$GITHUB_OUTPUT"
+
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$PWD"
+          mkdir -p "$HOME/rpmbuild"/{BUILD,RPMS,SOURCES,SPECS,SRPMS}
+          git archive --format=tar.gz --prefix="sadeem-atomic-tools-${PKG_VER}/" HEAD \
+            -o "$HOME/rpmbuild/SOURCES/sadeem-atomic-tools-${PKG_VER}.tar.gz"
+
+          rpmbuild --define "_topdir $HOME/rpmbuild" -bb sadeem-atomic-tools.spec --define "pkg_version ${PKG_VER}"
+
+          RPM_PATH="$HOME/rpmbuild/RPMS/noarch/sadeem-atomic-tools-${PKG_VER}-1.noarch.rpm"
+          test -f "${RPM_PATH}"
+          mkdir -p dist
+          cp "${RPM_PATH}" "dist/sadeem-atomic-tools-${PKG_VER}-1.noarch.rpm"
+          cp "${RPM_PATH}" "dist/sadeem-atomic-tools-latest.noarch.rpm"
+
+          rpm -qlp "dist/sadeem-atomic-tools-${PKG_VER}-1.noarch.rpm"
+          rpm -qip "dist/sadeem-atomic-tools-${PKG_VER}-1.noarch.rpm"
+          rpm -qp --requires "dist/sadeem-atomic-tools-${PKG_VER}-1.noarch.rpm"
+          echo "rpm_file=dist/sadeem-atomic-tools-${PKG_VER}-1.noarch.rpm" >> "$GITHUB_OUTPUT"
+
+      - name: Upload RPM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: sadeem-atomic-tools-rpm-${{ steps.build_rpm.outputs.version }}
+          path: dist/*.rpm
+
+      - name: Create GitHub Release on tag push
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: "Sadeem Atomic Tools ${{ github.ref_name }}"
+          generate_release_notes: true
+          files: |
+            ${{ steps.build_rpm.outputs.rpm_file }}
+            dist/sadeem-atomic-tools-latest.noarch.rpm
