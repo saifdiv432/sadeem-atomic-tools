@@ -48,7 +48,7 @@ patch_desktop() {
     fi
 }
 
-if distrobox list 2>/dev/null | grep -q "sadeem-box"; then
+if distrobox list 2>/dev/null | sed -r 's/\x1B\[[0-9;]*[A-Za-z]//g' | grep -Eq '[|][[:space:]]*sadeem-box[[:space:]]*([|]|$)'; then
     patch_desktop
     exit 0
 fi

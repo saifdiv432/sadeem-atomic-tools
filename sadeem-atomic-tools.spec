@@ -1,5 +1,5 @@
 Name:           sadeem-atomic-tools
-Version:        %{?pkg_version}%{!?pkg_version:1.0.0}
+Version:        %{?pkg_version}%{!?pkg_version:1.0.1}
 Release:        1
 Summary:        Sadeem Atomic Tools — Shared Fedora Atomic System, Flatpak, Sandbox & Windows Utilities
 License:        GPL-3.0-or-later
@@ -98,5 +98,8 @@ ln -sfn ../sadeem-housekeeping.timer %{buildroot}%{_prefix}/lib/systemd/user/tim
 %{_prefix}/lib/systemd/user/timers.target.wants/sadeem-housekeeping.timer
 
 %changelog
+* Wed Dec 02 2026 Sadeem OS <saifdiv432@users.noreply.github.com> - 1.0.1-1
+- Wave 1 security and reliability fixes across flatpak setup, uninstaller, Windows EXE handler, shortcut sync, pkg-installer, and init-sandbox
+
 * Sun Nov 29 2026 Sadeem OS <saifdiv432@users.noreply.github.com> - 1.0.0-1
 - Initial standalone RPM release (v1.0.0) split from Sadeem OS

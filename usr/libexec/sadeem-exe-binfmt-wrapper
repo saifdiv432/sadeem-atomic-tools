@@ -20,4 +20,7 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
 fi
 
 export SADEEM_EXE_WRAPPER_ACTIVE=1
-exec /usr/bin/sadeem-windows-exe-handler "$1" "$@"
+if [ $# -gt 0 ]; then
+    exec /usr/bin/sadeem-windows-exe-handler "${1:-}" "$@"
+fi
+exec /usr/bin/sadeem-windows-exe-handler

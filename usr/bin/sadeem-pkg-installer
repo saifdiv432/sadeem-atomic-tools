@@ -8,6 +8,7 @@ Built with Python 3, GTK 4, and Libadwaita following GNOME Human Interface Guide
 
 import sys
 import os
+import re
 import subprocess
 import threading
 import gi
@@ -15,6 +16,28 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Gio, Gdk
+
+
+def _distrobox_container_exists(box_name):
+    """Return True iff distrobox list contains a container whose NAME column matches box_name exactly."""
+    res = subprocess.run(
+        ["distrobox", "list"],
+        stdin=subprocess.DEVNULL,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if res.returncode != 0:
+        return False
+    ansi_re = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
+    for raw_line in res.stdout.splitlines():
+        clean = ansi_re.sub("", raw_line).strip()
+        if not clean or "|" not in clean:
+            continue
+        cols = [c.strip() for c in clean.split("|")]
+        if len(cols) >= 2 and cols[1] == box_name:
+            return True
+    return False
 
 TRANSLATIONS = {
     "en": {
@@ -424,10 +447,10 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         # 1. Check if container exists, create if not
         GLib.idle_add(self._update_status, _t("status_init_box").format(box=box_name))
         try:
-            list_res = subprocess.run(["distrobox", "list"], capture_output=True, text=True, check=False)
-            if box_name not in list_res.stdout:
+            if not _distrobox_container_exists(box_name):
                 cr_res = subprocess.run(
                     ["distrobox", "create", "--name", box_name, "--image", image_name, "--yes"],
+                    stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
                     check=False
@@ -444,7 +467,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         def get_container_desktops():
             cmd = ["distrobox", "enter", box_name, "--", "bash", "-c", "find /usr/share/applications /usr/local/share/applications -name '*.desktop' 2>/dev/null"]
             try:
-                res = subprocess.run(cmd, capture_output=True, text=True, check=False)
+                res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
                 desks = set()
                 for line in res.stdout.splitlines():
                     line = line.strip()
@@ -472,7 +495,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
                     "_", abs_pkg_path
                 ]
 
-            res = subprocess.run(install_cmd, capture_output=True, text=True, check=False)
+            res = subprocess.run(install_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
             if res.returncode != 0:
                 raw_err = res.stderr.strip() or res.stdout.strip()
                 lines = raw_err.splitlines()
@@ -491,6 +514,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         for desk in new_desktops:
             subprocess.run(
                 ["distrobox", "enter", box_name, "--", "distrobox-export", "--app", desk],
+                stdin=subprocess.DEVNULL,
                 capture_output=True,
                 text=True,
                 check=False
@@ -501,6 +525,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             if is_rpm:
                 subprocess.run(
                     ["distrobox", "enter", box_name, "--", "sudo", "dnf", "clean", "all"],
+                    stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
                     check=False
@@ -508,6 +533,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             else:
                 subprocess.run(
                     ["distrobox", "enter", box_name, "--", "sudo", "apt-get", "clean"],
+                    stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
                     check=False

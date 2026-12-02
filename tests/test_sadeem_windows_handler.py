@@ -336,9 +336,9 @@ class TestSadeemWindowsSyncAndHandler(unittest.TestCase):
             self.assertEqual(parsed_wow["resolved_target"], real_exe)
 
     def test_real_generals_lnk_and_pe_icon_if_present(self):
-        real_lnk = (
-            "/var/home/saifeldin/.var/app/com.usebottles.bottles/data/bottles/bottles/"
-            "Sadeem-Windows/drive_c/users/Public/Desktop/Play Generals Zero Hour.lnk"
+        real_lnk = os.path.join(
+            shortcut_sync.DEFAULT_BOTTLE_DIR,
+            "drive_c/users/Public/Desktop/Play Generals Zero Hour.lnk",
         )
         if not os.path.isfile(real_lnk):
             self.skipTest("Real Play Generals Zero Hour.lnk not present on host")
@@ -815,6 +815,271 @@ class TestSadeemWindowsSyncAndHandler(unittest.TestCase):
             self.assertIn(tok, spec)
         with open(os.path.join(REPO_ROOT, "LICENSE"), "r", encoding="utf-8") as fp:
             self.assertIn("Version 3, 29 June 2007", fp.read())
+
+
+class TestWave1SecurityAndCorrectness(unittest.TestCase):
+    def _load_script_module(self, name, rel_path):
+        full_path = os.path.join(REPO_ROOT, rel_path)
+        spec = importlib.util.spec_from_loader(
+            name,
+            importlib.machinery.SourceFileLoader(name, full_path),
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_flatpak_setup_and_systemd_unit_wave1(self):
+        with open(os.path.join(REPO_ROOT, "usr/bin/sadeem-flatpak-setup"), "r", encoding="utf-8") as f:
+            script = f.read()
+        self.assertNotIn("--talk-name=org.freedesktop.Flatpak", script)
+        self.assertNotIn("/etc/skel/.var", script)
+        # Ensure FAILED > 0 always exits before touching MARKER
+        failed_idx = script.index('if [ "$FAILED" -gt 0 ]')
+        marker_idx = script.index('touch "$MARKER"')
+        self.assertLess(failed_idx, marker_idx)
+        failed_block = script[failed_idx:marker_idx]
+        self.assertIn("exit 1", failed_block)
+
+        with open(
+            os.path.join(REPO_ROOT, "usr/lib/systemd/system/sadeem-flatpak-setup.service"),
+            "r",
+            encoding="utf-8",
+        ) as f:
+            unit = f.read()
+        self.assertIn("StartLimitIntervalSec=120s", unit)
+        self.assertIn("StartLimitBurst=3", unit)
+        self.assertIn("RestartSec=15", unit)
+
+    def test_uninstaller_rpm_qf_gdk_distrobox_and_windows_lnk_exclusion(self):
+        import inspect
+
+        mod = self._load_script_module("sadeem_uninstaller_test", "usr/bin/sadeem-uninstaller")
+        self.assertTrue(hasattr(mod, "Gdk"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            desk_path = os.path.join(tmp, "foo.desktop")
+            with open(desk_path, "w", encoding="utf-8") as f:
+                f.write("[Desktop Entry]\nName=Foo\n")
+
+            ostree_json = b'{"deployments":[{"booted":true,"requested-packages":["foo-bar"],"layered-packages":[]}]}'
+            with mock.patch.object(mod.Gio.DesktopAppInfo, "new", return_value=None), \
+                 mock.patch.object(mod.os.path, "exists", return_value=True), \
+                 mock.patch.object(mod.subprocess, "check_output", return_value=ostree_json), \
+                 mock.patch.object(
+                     mod.subprocess,
+                     "run",
+                     side_effect=[
+                         subprocess.CompletedProcess(["flatpak"], 1, stdout="", stderr=""),
+                         subprocess.CompletedProcess(["rpm"], 0, stdout="foo\n", stderr=""),
+                     ],
+                 ):
+                _, can_uninst, app_type, *_ = mod.resolve_app_info(desk_path)
+                self.assertFalse(can_uninst)
+                self.assertNotEqual(app_type, "rpm_ostree_layered")
+
+            with mock.patch.object(mod.Gio.DesktopAppInfo, "new", return_value=None), \
+                 mock.patch.object(mod.os.path, "exists", return_value=True), \
+                 mock.patch.object(mod.subprocess, "check_output", return_value=ostree_json), \
+                 mock.patch.object(
+                     mod.subprocess,
+                     "run",
+                     side_effect=[
+                         subprocess.CompletedProcess(["flatpak"], 1, stdout="", stderr=""),
+                         subprocess.CompletedProcess(["rpm"], 0, stdout="foo-bar\n", stderr=""),
+                     ],
+                 ) as run_mock:
+                _, can_uninst, app_type, *_ = mod.resolve_app_info(desk_path)
+                self.assertTrue(can_uninst)
+                self.assertEqual(app_type, "rpm_ostree_layered")
+                rpm_cmd = run_mock.call_args_list[1].args[0]
+                self.assertEqual(rpm_cmd[:4], ["rpm", "-qf", "--qf", "%{NAME}\n"])
+
+        self.assertEqual(
+            mod._extract_distrobox_target("distrobox-enter -n sadeem-box -- htop", "sadeem-box-htop.desktop"),
+            ("sadeem-box", "htop"),
+        )
+        with open(os.path.join(REPO_ROOT, "usr/bin/sadeem-uninstaller"), "r", encoding="utf-8") as f:
+            src_win = f.read()
+        self.assertIn("['distrobox', 'enter', box_name, '--', 'distrobox-export', '--app', exp_app, '--delete']", src_win)
+        self.assertNotIn("split('-')[0]", src_win)
+
+        # Windows shortcut deletion + persistent exclusion stops shortcut_sync recreating it
+        with tempfile.TemporaryDirectory() as tmp:
+            bottle = os.path.join(tmp, "Sadeem-Windows")
+            drive_c = os.path.join(bottle, "drive_c")
+            app_dir = os.path.join(drive_c, "Games", "App")
+            desk_dir = os.path.join(drive_c, "users", "Public", "Desktop")
+            apps_dir = os.path.join(tmp, "apps")
+            icons_dir = os.path.join(tmp, "icons")
+            excluded_file = os.path.join(tmp, "excluded.json")
+            os.makedirs(app_dir, exist_ok=True)
+            os.makedirs(desk_dir, exist_ok=True)
+
+            exe_path = os.path.join(app_dir, "game.exe")
+            with open(exe_path, "wb") as f:
+                f.write(b"MZ" + b"\x00" * 64)
+            lnk_path = os.path.join(desk_dir, "Game.lnk")
+            with open(lnk_path, "wb") as f:
+                f.write(_build_test_lnk(local_base_path="C:\\Games\\App\\game.exe"))
+
+            res1 = shortcut_sync.sync_bottle_shortcuts(
+                bottle_dir=bottle,
+                applications_dir=apps_dir,
+                icons_dir=icons_dir,
+                run_update_db=False,
+                excluded_file=excluded_file,
+            )
+            self.assertEqual(len(res1["added"]), 1)
+            desk_file = res1["added"][0]["desktop_path"]
+            meta = mod._parse_desktop_metadata(desk_file)
+            self.assertTrue(meta["windows_managed"])
+            mod._remove_windows_shortcuts_and_exclude(meta, bottle_dir=bottle, excluded_file=excluded_file)
+            self.assertFalse(os.path.exists(lnk_path))
+
+            # Even if Wine recreates the .lnk later, sync skips excluded target
+            with open(lnk_path, "wb") as f:
+                f.write(_build_test_lnk(local_base_path="C:\\Games\\App\\game.exe"))
+            os.remove(desk_file)
+            res2 = shortcut_sync.sync_bottle_shortcuts(
+                bottle_dir=bottle,
+                applications_dir=apps_dir,
+                icons_dir=icons_dir,
+                run_update_db=False,
+                excluded_file=excluded_file,
+            )
+            self.assertEqual(res2["added"], [])
+            self.assertEqual(res2["active"], [])
+
+    def test_exe_handler_cli_position_binfmt_locks_and_log_retention(self):
+        import inspect
+
+        handler = _load_handler_module()
+        # Internal modes only accepted at argv[0] (OS argv[1])
+        self.assertEqual(handler.parse_cli_args(["/tmp/setup.exe", "--sync"])["mode"], "gui")
+        self.assertEqual(handler.parse_cli_args(["/tmp/setup.exe", "--sync-watch"])["mode"], "gui")
+        self.assertEqual(handler.parse_cli_args(["/tmp/setup.exe", "--launch-installed", "x"])["mode"], "gui")
+        self.assertEqual(handler.parse_cli_args(["--sync"])["mode"], "sync")
+        self.assertEqual(handler.parse_cli_args(["--sync-watch"])["mode"], "sync-watch")
+
+        gui_src = inspect.getsource(handler._run_gui_app)
+        self.assertIn("HANDLES_COMMAND_LINE", gui_src)
+        self.assertIn("def do_command_line", gui_src)
+
+        with tempfile.TemporaryDirectory() as rt_dir:
+            with mock.patch.dict(os.environ, {"XDG_RUNTIME_DIR": rt_dir}):
+                lp = handler._get_runtime_lock_path("test.lock")
+                self.assertEqual(lp, os.path.join(rt_dir, "test.lock"))
+        self.assertNotIn("/tmp/sadeem-windows-sync-", inspect.getsource(handler.run_sync_watch))
+
+        # Bottle provisioning serialized by flock
+        worker_src = inspect.getsource(handler.create_runner_window_class)
+        self.assertIn("sadeem-windows-bottle-", worker_src)
+        self.assertIn("fcntl.flock", worker_src)
+
+        # launch_installed_silent keeps log_path while process is still running, deletes on exit
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "app.exe")
+            with open(exe, "wb") as f:
+                f.write(b"MZ")
+            created_logs = []
+            orig_mkstemp = handler.tempfile.mkstemp
+
+            def track_mkstemp(*args, **kwargs):
+                fd, path = orig_mkstemp(*args, **kwargs)
+                created_logs.append(path)
+                return fd, path
+
+            proc_alive = mock.MagicMock()
+            proc_alive.poll.return_value = None
+            with mock.patch.object(handler, "is_bottles_installed", return_value=True), \
+                 mock.patch.object(handler, "is_bottle_present", return_value=True), \
+                 mock.patch.object(handler.time, "sleep"), \
+                 mock.patch.object(handler.tempfile, "mkstemp", side_effect=track_mkstemp), \
+                 mock.patch.object(handler.subprocess, "Popen", return_value=proc_alive):
+                rc = handler.launch_installed_silent(exe)
+            self.assertEqual(rc, 0)
+            self.assertTrue(os.path.exists(created_logs[-1]))
+            os.remove(created_logs[-1])
+
+        # binfmt wrapper safe under set -u with zero args
+        with open(os.path.join(REPO_ROOT, "usr/libexec/sadeem-exe-binfmt-wrapper"), "r", encoding="utf-8") as f:
+            wrapper_src = f.read()
+        self.assertIn("${1:-}", wrapper_src)
+        wrapper_test = wrapper_src.replace(
+            "exec /usr/bin/sadeem-windows-exe-handler",
+            "echo WRAPPER_OK",
+        )
+        proc = subprocess.run(["bash", "-u", "-c", wrapper_test], capture_output=True, text=True)
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("WRAPPER_OK", proc.stdout)
+
+    def test_shortcut_sync_path_containment_and_pe_size_cap(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bottle = os.path.join(tmp, "bottle")
+            drive_c = os.path.join(bottle, "drive_c")
+            app_dir = os.path.join(drive_c, "App")
+            outside = os.path.join(tmp, "outside.exe")
+            inside = os.path.join(app_dir, "inside.exe")
+            os.makedirs(app_dir, exist_ok=True)
+            with open(outside, "wb") as f:
+                f.write(b"MZ")
+            with open(inside, "wb") as f:
+                f.write(b"MZ")
+            escaped_link = os.path.join(app_dir, "escape.exe")
+            os.symlink(outside, escaped_link)
+
+            self.assertIsNone(shortcut_sync.resolve_windows_path("Z:\\usr\\bin\\id", bottle))
+            self.assertIsNone(shortcut_sync.resolve_windows_path("/etc/passwd", bottle))
+            self.assertIsNone(shortcut_sync.resolve_windows_path("C:\\..\\outside.exe", bottle))
+            self.assertIsNone(shortcut_sync.resolve_windows_path("C:\\App\\escape.exe", bottle))
+            self.assertEqual(
+                shortcut_sync.resolve_windows_path("C:\\App\\inside.exe", bottle),
+                os.path.realpath(inside),
+            )
+
+            huge_pe = os.path.join(tmp, "huge.exe")
+            with open(huge_pe, "wb") as f:
+                f.truncate(shortcut_sync.MAX_PE_READ_BYTES + 1024)
+            self.assertIsNone(shortcut_sync._extract_pe_icon_bytes(huge_pe))
+
+    def test_pkg_installer_init_sandbox_and_no_hardcoded_home(self):
+        import inspect
+
+        pkg_mod = self._load_script_module("sadeem_pkg_installer_test", "usr/bin/sadeem-pkg-installer")
+        fake_list = "ID | NAME | STATUS | IMAGE\n1234 | my-sadeem-box-2 | Up | fedora\n"
+        with mock.patch.object(
+            pkg_mod.subprocess,
+            "run",
+            return_value=subprocess.CompletedProcess(["distrobox"], 0, stdout=fake_list, stderr=""),
+        ):
+            self.assertFalse(pkg_mod._distrobox_container_exists("sadeem-box"))
+            self.assertTrue(pkg_mod._distrobox_container_exists("my-sadeem-box-2"))
+
+        src = inspect.getsource(pkg_mod.SadeemPkgInstallerWindow._run_install_thread)
+        self.assertEqual(src.count("subprocess.run("), src.count("stdin=subprocess.DEVNULL"))
+
+        # Exact match in sadeem-init-sandbox
+        with open(os.path.join(REPO_ROOT, "usr/bin/sadeem-init-sandbox"), "r", encoding="utf-8") as f:
+            init_src = f.read()
+        self.assertNotIn('| grep -q "sadeem-box"', init_src)
+        self.assertIn("sadeem-box", init_src)
+
+        pattern = "[|][[:space:]]*sadeem-box[[:space:]]*([|]|$)"
+        self.assertIn(pattern, init_src)
+        res_other = subprocess.run(
+            ["bash", "-c", f'printf "%s\\n" "abc | sadeem-box-2 | Up" | grep -Eq {pattern!r}'],
+            capture_output=True,
+        )
+        self.assertNotEqual(res_other.returncode, 0)
+        res_exact = subprocess.run(
+            ["bash", "-c", f'printf "%s\\n" "abc | sadeem-box | Up" | grep -Eq {pattern!r}'],
+            capture_output=True,
+        )
+        self.assertEqual(res_exact.returncode, 0)
+
+        # Ensure no hardcoded developer home path remains in this test file
+        with open(__file__, "r", encoding="utf-8") as f:
+            self.assertNotIn("/var/home/" + "saifeldin", f.read())
 
 
 if __name__ == "__main__":

@@ -3,6 +3,8 @@ Description=Sadeem Flatpak System Setup and Default Applications
 Wants=network-online.target
 After=network-online.target
 ConditionPathExists=/usr/bin/flatpak
+StartLimitIntervalSec=120s
+StartLimitBurst=3
 
 [Service]
 Type=simple

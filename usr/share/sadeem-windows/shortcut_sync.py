@@ -10,6 +10,7 @@ and manages GNOME .desktop entries under ~/.local/share/applications/.
 import glob
 import hashlib
 import io
+import json
 import os
 import re
 import shutil
@@ -17,6 +18,7 @@ import struct
 import subprocess
 import tempfile
 
+from pathlib import Path
 from PIL import Image
 
 BOTTLE_NAME = "Sadeem-Windows"
@@ -25,8 +27,10 @@ DEFAULT_BOTTLE_DIR = os.path.expanduser(
 )
 DEFAULT_APPLICATIONS_DIR = os.path.expanduser("~/.local/share/applications")
 DEFAULT_ICONS_DIR = os.path.expanduser("~/.local/share/sadeem-windows/icons")
+DEFAULT_EXCLUDED_FILE = os.path.expanduser("~/.local/share/sadeem-windows/excluded.json")
 HANDLER_EXECUTABLE = "/usr/bin/sadeem-windows-exe-handler"
 FALLBACK_ICON_NAME = "application-x-ms-dos-executable"
+MAX_PE_READ_BYTES = 64 * 1024 * 1024  # 64 MiB safety cap for in-memory PE parsing
 
 LNK_CLSID = b"\x01\x14\x02\x00\x00\x00\x00\x00\xc0\x00\x00\x00\x00\x00\x00F"
 
@@ -214,12 +218,17 @@ def resolve_case_insensitive_path(root_dir, parts):
         if not p or p == ".":
             continue
         if p == "..":
-            if clean_parts:
+            if clean_parts and clean_parts[-1] != "..":
                 clean_parts.pop()
+            else:
+                clean_parts.append("..")
             continue
         clean_parts.append(p)
 
     for idx, seg in enumerate(clean_parts):
+        if seg == "..":
+            cur = os.path.dirname(os.path.abspath(cur))
+            continue
         direct = os.path.join(cur, seg)
         if os.path.exists(direct):
             cur = direct
@@ -239,11 +248,25 @@ def resolve_case_insensitive_path(root_dir, parts):
     return cur
 
 
+def _ensure_inside_drive_c(candidate_path, drive_c):
+    """Return resolved path string iff candidate_path stays within bottle's drive_c, else None."""
+    if not candidate_path or not drive_c:
+        return None
+    try:
+        drive_root = Path(drive_c).resolve(strict=False)
+        resolved = Path(candidate_path).resolve(strict=False)
+        if not resolved.is_relative_to(drive_root):
+            return None
+        return str(resolved)
+    except OSError:
+        return None
+
+
 def resolve_windows_path(win_path, bottle_dir, base_dir=None, hint_path=None):
     """
     Convert a Windows path (drive-letter, %ENV% variable, or relative path)
-    to a real Linux path inside bottle_dir/drive_c using case-insensitive resolution.
-    Returns None if bottle_dir/drive_c does not exist or path is empty.
+    to a real Linux path strictly inside bottle_dir/drive_c using case-insensitive resolution.
+    Rejects host Linux paths ('/...'), Z:\\ drive paths, and any symlink/traversal escaping drive_c.
     """
     if not win_path or not bottle_dir:
         return None
@@ -252,9 +275,9 @@ def resolve_windows_path(win_path, bottle_dir, base_dir=None, hint_path=None):
     if not expanded:
         return None
 
-    # Allow an already-Linux path if it resides on disk directly
-    if expanded.startswith("/") and os.path.exists(expanded):
-        return os.path.abspath(expanded)
+    # Reject raw Linux/POSIX root paths and UNC paths
+    if expanded.startswith("/") or expanded.startswith("\\\\"):
+        return None
 
     drive_c = os.path.join(bottle_dir, "drive_c")
     if not os.path.isdir(drive_c):
@@ -262,46 +285,41 @@ def resolve_windows_path(win_path, bottle_dir, base_dir=None, hint_path=None):
 
     # Normalize separators
     unix_like = expanded.replace("\\", "/")
+    if unix_like.startswith("/"):
+        return None
 
-    # Handle drive prefix (e.g. C:/..., Z:/...)
+    # Handle drive prefix (only C:\ inside the bottle's drive_c is permitted; reject Z:\ etc.)
     drive_match = re.match(r"^([a-zA-Z]):[\\/]?(.*)$", unix_like)
     if drive_match:
         drive_letter = drive_match.group(1).lower()
+        if drive_letter != "c":
+            return None
         rest = drive_match.group(2)
-        if drive_letter == "c":
-            root = drive_c
-        elif drive_letter == "z":
-            root = "/"
-        else:
-            dos_link = os.path.join(bottle_dir, "dosdevices", f"{drive_letter}:")
-            if os.path.exists(dos_link):
-                root = os.path.realpath(dos_link)
-            else:
-                return None
         parts = [p for p in rest.split("/") if p]
         if not parts:
-            return root
-        resolved = resolve_case_insensitive_path(root, parts)
+            return _ensure_inside_drive_c(drive_c, drive_c)
+        resolved = resolve_case_insensitive_path(drive_c, parts)
         win_low = win_path.lower()
         if (
-            drive_letter == "c"
-            and (not resolved or not os.path.exists(resolved))
+            (not resolved or not os.path.exists(resolved))
             and parts[0].lower() == "program files"
             and ("%programfiles%" in win_low or "%commonprogramfiles%" in win_low)
         ):
             alt_parts = ["Program Files (x86)"] + parts[1:]
-            alt_resolved = resolve_case_insensitive_path(root, alt_parts)
+            alt_resolved = resolve_case_insensitive_path(drive_c, alt_parts)
             if alt_resolved and os.path.exists(alt_resolved):
-                return alt_resolved
-        return resolved
+                return _ensure_inside_drive_c(alt_resolved, drive_c)
+        return _ensure_inside_drive_c(resolved, drive_c) if resolved else None
 
-    # Relative path (relative to base_dir / lnk directory / drive_c)
+    # Relative path (relative to base_dir inside drive_c, or drive_c itself)
     rel_parts = [p for p in unix_like.lstrip("/").split("/") if p]
-    if base_dir and os.path.isdir(base_dir):
+    if base_dir and os.path.isdir(base_dir) and _ensure_inside_drive_c(base_dir, drive_c):
         resolved = resolve_case_insensitive_path(base_dir, rel_parts)
-        if resolved and os.path.exists(resolved):
-            return resolved
-    return resolve_case_insensitive_path(drive_c, rel_parts)
+        safe_resolved = _ensure_inside_drive_c(resolved, drive_c) if resolved else None
+        if safe_resolved and os.path.exists(safe_resolved):
+            return safe_resolved
+    resolved_fallback = resolve_case_insensitive_path(drive_c, rel_parts)
+    return _ensure_inside_drive_c(resolved_fallback, drive_c) if resolved_fallback else None
 
 
 def split_icon_location_spec(icon_spec):
@@ -524,7 +542,12 @@ def _extract_pe_icon_bytes(pe_path, icon_index=0):
     """
     try:
         with open(pe_path, "rb") as f:
-            data = f.read()
+            st = os.fstat(f.fileno())
+            if st.st_size > MAX_PE_READ_BYTES:
+                return None
+            data = f.read(MAX_PE_READ_BYTES + 1)
+            if len(data) > MAX_PE_READ_BYTES:
+                return None
     except OSError:
         return None
 
@@ -1120,7 +1143,7 @@ def _make_icon_slug(name, stable_id):
     return f"win-{stable_id}"
 
 
-def _build_desktop_content(name, comment, target_exe, args_norm, icon_value, category):
+def _build_desktop_content(name, comment, target_exe, args_norm, icon_value, category, lnk_path=None):
     exec_parts = [
         _desktop_exec_quote(HANDLER_EXECUTABLE),
         "--launch-installed",
@@ -1142,7 +1165,59 @@ def _build_desktop_content(name, comment, target_exe, args_norm, icon_value, cat
         f"{MANAGED_KEY}=true",
         f"X-Sadeem-Windows-Target={_desktop_string_escape(target_exe)}",
     ]
+    if lnk_path:
+        lines.append(f"X-Sadeem-Windows-Lnk={_desktop_string_escape(lnk_path)}")
     return "\n".join(lines) + "\n"
+
+
+def load_excluded_shortcuts(excluded_file=None):
+    """Return normalized sets of excluded Windows targets and .lnk paths."""
+    path = os.path.abspath(excluded_file or DEFAULT_EXCLUDED_FILE)
+    result = {"targets": set(), "lnks": set()}
+    if not os.path.isfile(path):
+        return result
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            for key in ("targets", "lnks"):
+                items = data.get(key) or []
+                if isinstance(items, list):
+                    for item in items:
+                        if isinstance(item, str) and item.strip():
+                            result[key].add(item.strip().lower())
+    except Exception:
+        pass
+    return result
+
+
+def add_excluded_shortcut(target_exe=None, lnk_path=None, excluded_file=None):
+    """Persistently record an uninstalled Windows shortcut target or .lnk path so sync skips it."""
+    path = os.path.abspath(excluded_file or DEFAULT_EXCLUDED_FILE)
+    excluded = load_excluded_shortcuts(path)
+    if target_exe:
+        excluded["targets"].add(os.path.realpath(target_exe).lower())
+        excluded["targets"].add(os.path.abspath(target_exe).lower())
+    if lnk_path:
+        excluded["lnks"].add(os.path.realpath(lnk_path).lower())
+        excluded["lnks"].add(os.path.abspath(lnk_path).lower())
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    payload = {
+        "targets": sorted(excluded["targets"]),
+        "lnks": sorted(excluded["lnks"]),
+    }
+    fd, tmp_path = tempfile.mkstemp(prefix=".excluded-", suffix=".tmp", dir=os.path.dirname(path))
+    os.close(fd)
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        os.replace(tmp_path, path)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
 
 
 def _is_managed_desktop_file(desktop_path):
@@ -1161,6 +1236,7 @@ def sync_bottle_shortcuts(
     applications_dir=None,
     icons_dir=None,
     run_update_db=True,
+    excluded_file=None,
 ):
     """
     Scan Windows shortcuts inside bottle_dir, extract icons, create/update managed
@@ -1173,15 +1249,23 @@ def sync_bottle_shortcuts(
     ico_dir = os.path.abspath(icons_dir or DEFAULT_ICONS_DIR)
     os.makedirs(apps_dir, exist_ok=True)
     os.makedirs(ico_dir, exist_ok=True)
+    excluded = load_excluded_shortcuts(excluded_file)
 
     dedup = {}  # (real_target_lower, args_norm) -> candidate record
     if bottle_dir and os.path.isdir(os.path.join(bottle_dir, "drive_c")):
         for lnk_path, is_desktop in find_shortcut_files(bottle_dir):
+            lnk_real = os.path.realpath(lnk_path).lower()
+            lnk_abs = os.path.abspath(lnk_path).lower()
+            if lnk_real in excluded["lnks"] or lnk_abs in excluded["lnks"]:
+                continue
             parsed = parse_lnk(lnk_path, bottle_dir=bottle_dir)
             if not parsed or is_junk_shortcut(parsed):
                 continue
 
             resolved_target = os.path.abspath(parsed["resolved_target"])
+            target_real = os.path.realpath(resolved_target).lower()
+            if target_real in excluded["targets"] or resolved_target.lower() in excluded["targets"]:
+                continue
             args_norm = " ".join((parsed.get("arguments") or "").split())
             dedup_key = (os.path.realpath(resolved_target).lower(), args_norm)
 
@@ -1237,6 +1321,7 @@ def sync_bottle_shortcuts(
             args_norm=args_norm,
             icon_value=icon_value,
             category=category,
+            lnk_path=parsed.get("lnk_path"),
         )
 
         existed_before = os.path.isfile(desktop_path)
