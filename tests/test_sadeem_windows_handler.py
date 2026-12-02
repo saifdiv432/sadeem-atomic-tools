@@ -1001,11 +1001,11 @@ class TestWave1SecurityAndCorrectness(unittest.TestCase):
             self.assertTrue(os.path.exists(created_logs[-1]))
             os.remove(created_logs[-1])
 
-        # binfmt wrapper safe under set -u with zero args
+        # binfmt wrapper safe under set -u with zero args (mock uid=1000 so CI root doesn't abort)
         with open(os.path.join(REPO_ROOT, "usr/libexec/sadeem-exe-binfmt-wrapper"), "r", encoding="utf-8") as f:
             wrapper_src = f.read()
         self.assertIn("${1:-}", wrapper_src)
-        wrapper_test = wrapper_src.replace(
+        wrapper_test = "id() { echo 1000; }\n" + wrapper_src.replace(
             "exec /usr/bin/sadeem-windows-exe-handler",
             "echo WRAPPER_OK",
         )
