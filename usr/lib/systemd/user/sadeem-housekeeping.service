@@ -1,4 +1,6 @@
 [Unit]
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
 Description=Sadeem Automatic Disk & Runtime Cleanup
 After=graphical-session.target
 

@@ -1,4 +1,6 @@
 [Unit]
+ConditionUser=!@system
+ConditionEnvironment=XDG_SESSION_CLASS=user
 Description=Initialize Sadeem Default Sandbox Container
 After=network-online.target graphical-session.target
 
