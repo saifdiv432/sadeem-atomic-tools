@@ -1,5 +1,5 @@
 Name:           sadeem-atomic-tools
-Version:        %{?pkg_version}%{!?pkg_version:1.0.2}
+Version:        %{?pkg_version}%{!?pkg_version:1.0.3}
 Release:        1
 Summary:        Sadeem Atomic Tools — Shared Fedora Atomic System, Flatpak, Sandbox & Windows Utilities
 License:        GPL-3.0-or-later

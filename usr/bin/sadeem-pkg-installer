@@ -16,7 +16,7 @@ import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gtk, Adw, GLib, Gio, Gdk
+from gi.repository import Gtk, Adw, GLib, Gio, Gdk, Pango
 
 
 def _resolve_pkg_arg(arg):
@@ -258,6 +258,10 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         self._is_installing = False
         self.connect("close-request", self._on_close_request)
 
+        key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.connect("key-pressed", self._on_key_pressed)
+        self.add_controller(key_ctrl)
+
         self.apply_custom_css()
 
         self.toast_overlay = Adw.ToastOverlay()
@@ -303,7 +307,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         self.name_label.add_css_class("title-3")
         self.name_label.set_wrap(True)
         self.name_label.set_justify(Gtk.Justification.CENTER)
-        self.name_label.set_ellipsize(3) # PANGO_ELLIPSIZE_END
+        self.name_label.set_ellipsize(Pango.EllipsizeMode.END)
         main_box.append(self.name_label)
 
         self.info_label = Gtk.Label()
@@ -385,6 +389,13 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
     def _on_close_request(self, *_args):
         """Block accidental window close while dnf/apt transaction is in progress."""
         if self._is_installing:
+            return True
+        return False
+
+    def _on_key_pressed(self, _controller, keyval, _keycode, _state):
+        """Close the window on Escape only when idle (no active install)."""
+        if keyval == Gdk.KEY_Escape and not self._is_installing:
+            self.close()
             return True
         return False
 

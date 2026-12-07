@@ -853,6 +853,10 @@ class TestWave1SecurityAndCorrectness(unittest.TestCase):
     def test_uninstaller_rpm_qf_gdk_distrobox_and_windows_lnk_exclusion(self):
         import inspect
 
+        import gi
+        gi.require_version("GioUnix", "2.0")
+        from gi.repository import GioUnix
+
         mod = self._load_script_module("sadeem_uninstaller_test", "usr/bin/sadeem-uninstaller")
         self.assertTrue(hasattr(mod, "Gdk"))
 
@@ -862,7 +866,7 @@ class TestWave1SecurityAndCorrectness(unittest.TestCase):
                 f.write("[Desktop Entry]\nName=Foo\n")
 
             ostree_json = b'{"deployments":[{"booted":true,"requested-packages":["foo-bar"],"layered-packages":[]}]}'
-            with mock.patch.object(mod.Gio.DesktopAppInfo, "new", return_value=None), \
+            with mock.patch.object(GioUnix.DesktopAppInfo, "new", return_value=None), \
                  mock.patch.object(mod.os.path, "exists", return_value=True), \
                  mock.patch.object(mod.subprocess, "check_output", return_value=ostree_json), \
                  mock.patch.object(
@@ -877,7 +881,7 @@ class TestWave1SecurityAndCorrectness(unittest.TestCase):
                 self.assertFalse(can_uninst)
                 self.assertNotEqual(app_type, "rpm_ostree_layered")
 
-            with mock.patch.object(mod.Gio.DesktopAppInfo, "new", return_value=None), \
+            with mock.patch.object(GioUnix.DesktopAppInfo, "new", return_value=None), \
                  mock.patch.object(mod.os.path, "exists", return_value=True), \
                  mock.patch.object(mod.subprocess, "check_output", return_value=ostree_json), \
                  mock.patch.object(
@@ -1287,6 +1291,210 @@ class TestPhase1AuditAtomicToolsFixes(unittest.TestCase):
             fp_src = f.read()
         self.assertIn("mapfile -t APPS", fp_src)
         self.assertIn("with open(", fp_src)
+
+
+class TestPhase2AuditAtomicToolsFixes(unittest.TestCase):
+    def _load_script_module(self, name, rel_path):
+        path = os.path.join(REPO_ROOT, rel_path)
+        loader = importlib.machinery.SourceFileLoader(name, path)
+        spec = importlib.util.spec_from_loader(name, loader)
+        mod = importlib.util.module_from_spec(spec)
+        loader.exec_module(mod)
+        return mod
+
+    def test_uninstaller_translations_rtl_ellipsize_escape_and_destroyed_guard(self):
+        mod = self._load_script_module("sadeem_uninstaller_p2", "usr/bin/sadeem-uninstaller")
+        expected_langs = {"en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh"}
+        self.assertEqual(set(mod.TRANSLATIONS.keys()), expected_langs)
+
+        en_keys = set(mod.TRANSLATIONS["en"].keys())
+        for lang_code in expected_langs:
+            self.assertEqual(
+                set(mod.TRANSLATIONS[lang_code].keys()),
+                en_keys,
+                f"Translation keys mismatch for locale: {lang_code}",
+            )
+            for k, v in mod.TRANSLATIONS[lang_code].items():
+                self.assertTrue(isinstance(v, str) and len(v.strip()) > 0, f"Empty {lang_code}.{k}")
+
+        with mock.patch.object(mod, "LANG", "ar"), \
+             mock.patch.object(mod.Gtk.Widget, "set_default_direction") as dir_mock:
+            win = mod.SadeemUninstallerWindow(
+                None,
+                ("org.example.VeryLongApplicationId", True, "user_app", "Very Long App Title", "application-x-executable", "/tmp/x.desktop"),
+            )
+            dir_mock.assert_any_call(mod.Gtk.TextDirection.RTL)
+            self.assertEqual(win.title_label.get_ellipsize(), mod.Pango.EllipsizeMode.END)
+            self.assertEqual(win.id_label.get_ellipsize(), mod.Pango.EllipsizeMode.END)
+
+            # Escape closes only when idle
+            with mock.patch.object(win, "close") as close_mock:
+                win._is_uninstalling = True
+                self.assertFalse(win._on_key_pressed(None, mod.Gdk.KEY_Escape, 0, 0))
+                close_mock.assert_not_called()
+
+                win._is_uninstalling = False
+                self.assertTrue(win._on_key_pressed(None, mod.Gdk.KEY_Escape, 0, 0))
+                close_mock.assert_called_once()
+
+            # Destroy guard in _on_uninstall_finished returns False safely
+            win._on_destroy(win)
+            self.assertTrue(win._destroyed)
+            self.assertFalse(win._on_uninstall_finished(True, ""))
+            win.destroy()
+
+    def test_pkg_installer_and_exe_handler_escape_and_pango_ellipsize(self):
+        pkg_mod = self._load_script_module("sadeem_pkg_p2", "usr/bin/sadeem-pkg-installer")
+        win = pkg_mod.SadeemPkgInstallerWindow(None, pkg_path=None)
+        try:
+            self.assertEqual(win.name_label.get_ellipsize(), pkg_mod.Pango.EllipsizeMode.END)
+            with mock.patch.object(win, "close") as close_mock:
+                win._is_installing = True
+                self.assertFalse(win._on_key_pressed(None, pkg_mod.Gdk.KEY_Escape, 0, 0))
+                close_mock.assert_not_called()
+
+                win._is_installing = False
+                self.assertTrue(win._on_key_pressed(None, pkg_mod.Gdk.KEY_Escape, 0, 0))
+                close_mock.assert_called_once()
+        finally:
+            win.destroy()
+
+        handler = _load_handler_module()
+        WinCls = handler.create_runner_window_class()
+        from gi.repository import Gdk, Pango
+        rwin = WinCls(app=None, target_path="/tmp/demo.exe")
+        try:
+            self.assertEqual(rwin.file_label.get_ellipsize(), Pango.EllipsizeMode.END)
+            with mock.patch.object(rwin, "close") as close_mock:
+                rwin._is_busy = True
+                self.assertFalse(rwin._on_key_pressed(None, Gdk.KEY_Escape, 0, 0))
+                close_mock.assert_not_called()
+
+                rwin._is_busy = False
+                self.assertTrue(rwin._on_key_pressed(None, Gdk.KEY_Escape, 0, 0))
+                close_mock.assert_called_once()
+        finally:
+            rwin.destroy()
+
+    def test_shortcut_sync_dib_bounds_and_parent_folder_junk(self):
+        # Parent directory containing generic keyword ('Support'/'Update') must not discard real app
+        with tempfile.TemporaryDirectory() as tmp:
+            app_dir = os.path.join(tmp, "drive_c", "Games", "Support")
+            os.makedirs(app_dir, exist_ok=True)
+            real_exe = os.path.join(app_dir, "MyAwesomeGame.exe")
+            uninst_exe = os.path.join(app_dir, "unins000.exe")
+            for p in (real_exe, uninst_exe):
+                with open(p, "wb") as fp:
+                    fp.write(b"MZ")
+
+            self.assertFalse(
+                shortcut_sync.is_junk_shortcut({
+                    "resolved_target": real_exe,
+                    "shortcut_name": "My Awesome Game",
+                    "description": "Launch My Awesome Game",
+                })
+            )
+            self.assertTrue(
+                shortcut_sync.is_junk_shortcut({
+                    "resolved_target": uninst_exe,
+                    "shortcut_name": "My Awesome Game",
+                    "description": "",
+                })
+            )
+            self.assertTrue(
+                shortcut_sync.is_junk_shortcut({
+                    "resolved_target": real_exe,
+                    "shortcut_name": "Uninstall My Awesome Game",
+                    "description": "",
+                })
+            )
+
+            # RT_ICON fallback rejects zero/invalid DIB dimensions
+            def _make_pe_rt_icon_only(dib_w, dib_h):
+                dib = bytearray(40)
+                struct.pack_into("<IiiHHIIiiII", dib, 0, 40, dib_w, dib_h, 1, 32, 0, 0, 0, 0, 0, 0)
+                rsrc_rva = 0x2000
+                rsrc_file_off = 0x400
+                rsrc = bytearray(0x060)
+                struct.pack_into("<IIHHHH", rsrc, 0x000, 0, 0, 0, 0, 0, 1)
+                struct.pack_into("<II", rsrc, 0x010, shortcut_sync.RT_ICON, 0x80000000 | 0x020)
+                struct.pack_into("<IIHHHH", rsrc, 0x020, 0, 0, 0, 0, 0, 1)
+                struct.pack_into("<II", rsrc, 0x030, 1, 0x80000000 | 0x038)
+                struct.pack_into("<IIHHHH", rsrc, 0x038, 0, 0, 0, 0, 0, 1)
+                struct.pack_into("<II", rsrc, 0x048, 1033, 0x050)
+                blob_rva = rsrc_rva + len(rsrc)
+                rsrc.extend(dib)
+                struct.pack_into("<IIII", rsrc, 0x050, blob_rva, len(dib), 0, 0)
+
+                opt_size = 224
+                dd_off_in_opt = 96
+                headers = bytearray(rsrc_file_off)
+                headers[:2] = b"MZ"
+                e_lfanew = 0x80
+                struct.pack_into("<I", headers, 60, e_lfanew)
+                headers[e_lfanew : e_lfanew + 4] = b"PE\x00\x00"
+                struct.pack_into("<HHIIIHH", headers, e_lfanew + 4, 0x014C, 1, 0, 0, 0, opt_size, 0x0002)
+                opt_off = e_lfanew + 24
+                struct.pack_into("<H", headers, opt_off, 0x10B)
+                struct.pack_into("<I", headers, opt_off + dd_off_in_opt - 4, 16)
+                struct.pack_into("<II", headers, opt_off + dd_off_in_opt + 2 * 8, rsrc_rva, len(rsrc))
+                sec_off = opt_off + opt_size
+                headers[sec_off : sec_off + 8] = b".rsrc\x00\x00\x00"
+                struct.pack_into("<IIIIIIHHI", headers, sec_off + 8, len(rsrc), rsrc_rva, len(rsrc), rsrc_file_off, 0, 0, 0, 0, 0x40000040)
+                return bytes(headers + rsrc)
+
+            bad_dib_pe = os.path.join(tmp, "bad_dib.exe")
+            good_dib_pe = os.path.join(tmp, "good_dib.exe")
+            with open(bad_dib_pe, "wb") as fp:
+                fp.write(_make_pe_rt_icon_only(0, 64))
+            with open(good_dib_pe, "wb") as fp:
+                fp.write(_make_pe_rt_icon_only(32, 64))
+
+            self.assertIsNone(shortcut_sync._extract_pe_icon_bytes(bad_dib_pe))
+            self.assertIsNotNone(shortcut_sync._extract_pe_icon_bytes(good_dib_pe))
+
+    def test_launch_installed_silent_cleans_log_on_zero_exit_and_desktop_validate(self):
+        handler = _load_handler_module()
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "app.exe")
+            with open(exe, "wb") as f:
+                f.write(b"MZ")
+
+            created_logs = []
+            orig_mkstemp = tempfile.mkstemp
+
+            def track_mkstemp(*args, **kwargs):
+                fd, path = orig_mkstemp(dir=tmp, *args, **kwargs)
+                created_logs.append(path)
+                return fd, path
+
+            proc_done = mock.MagicMock()
+            proc_done.poll.return_value = 0
+
+            with mock.patch.object(handler, "is_bottles_installed", return_value=True), \
+                 mock.patch.object(handler, "is_bottle_present", return_value=True), \
+                 mock.patch.object(handler.time, "sleep"), \
+                 mock.patch.object(handler.tempfile, "mkstemp", side_effect=track_mkstemp), \
+                 mock.patch.object(handler.subprocess, "Popen", return_value=proc_done):
+                rc = handler.launch_installed_silent(exe)
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(len(created_logs), 1)
+            self.assertFalse(os.path.exists(created_logs[0]))
+
+        import shutil
+        validator = shutil.which("desktop-file-validate")
+        if validator:
+            desktop_dir = os.path.join(REPO_ROOT, "usr/share/applications")
+            desktop_files = sorted(
+                os.path.join(desktop_dir, fn)
+                for fn in os.listdir(desktop_dir)
+                if fn.endswith(".desktop")
+            )
+            self.assertTrue(desktop_files)
+            res = subprocess.run([validator, *desktop_files], capture_output=True, text=True, check=False)
+            self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
+            self.assertEqual((res.stdout + res.stderr).strip(), "")
 
 
 if __name__ == "__main__":

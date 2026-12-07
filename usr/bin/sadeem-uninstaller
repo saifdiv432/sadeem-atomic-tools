@@ -10,6 +10,7 @@ import sys
 import os
 import re
 import json
+import locale
 import shlex
 import subprocess
 import tempfile
@@ -21,7 +22,217 @@ import gi
 gi.require_version('Gdk', '4.0')
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
-from gi.repository import Gdk, Gtk, Adw, GLib, Gio
+from gi.repository import Gdk, Gtk, Adw, GLib, Gio, Pango
+
+
+TRANSLATIONS = {
+    "en": {
+        "window_title": "Uninstall",
+        "system_app_title": "System Core Application",
+        "system_app_desc": "This application is an essential part of Sadeem OS and cannot be removed to keep your system stable.",
+        "btn_close": "Close",
+        "btn_cancel": "Cancel",
+        "btn_uninstall": "Uninstall",
+        "btn_done": "Done",
+        "confirm_prompt": "Are you sure you want to permanently uninstall this application from your system?",
+        "delete_data_title": "Delete application data and settings",
+        "delete_data_sub": "Remove all saved files and settings from your home folder",
+        "progress_uninstalling": "Uninstalling...",
+        "success_msg": "Application uninstalled successfully ✓",
+        "err_prefix": "Unable to uninstall:\n{err}",
+        "err_flatpak": "Failed to remove Flatpak package",
+        "err_ostree": "Failed to remove package via rpm-ostree",
+        "err_pkg_unknown": "Unable to identify the package owning this application",
+    },
+    "ar": {
+        "window_title": "إلغاء التثبيت",
+        "system_app_title": "تطبيق نظام أساسي",
+        "system_app_desc": "هذا التطبيق جزء لا يتجزأ من نظام سديم الأساسي ولا يمكن إزالته لحماية استقرار النظام.",
+        "btn_close": "إغلاق",
+        "btn_cancel": "إلغاء",
+        "btn_uninstall": "إلغاء التثبيت",
+        "btn_done": "تم",
+        "confirm_prompt": "هل أنت متأكد من رغبتك في إلغاء تثبيت هذا التطبيق نهائياً من نظامك؟",
+        "delete_data_title": "حذف بيانات التطبيق وإعداداته",
+        "delete_data_sub": "إزالة كافة الملفات المحفوظة والإعدادات من مجلدك الشخصي",
+        "progress_uninstalling": "جاري إلغاء التثبيت...",
+        "success_msg": "تم إلغاء تثبيت التطبيق بنجاح ✓",
+        "err_prefix": "تعذر إلغاء التثبيت:\n{err}",
+        "err_flatpak": "فشلت عملية إزالة حزمة Flatpak",
+        "err_ostree": "فشلت عملية إزالة الحزمة عبر rpm-ostree",
+        "err_pkg_unknown": "تعذر تحديد الحزمة المسؤولة عن هذا التطبيق",
+    },
+    "fr": {
+        "window_title": "Désinstaller",
+        "system_app_title": "Application système essentielle",
+        "system_app_desc": "Cette application fait partie intégrante de Sadeem OS et ne peut pas être supprimée pour préserver la stabilité du système.",
+        "btn_close": "Fermer",
+        "btn_cancel": "Annuler",
+        "btn_uninstall": "Désinstaller",
+        "btn_done": "Terminé",
+        "confirm_prompt": "Voulez-vous vraiment désinstaller définitivement cette application de votre système ?",
+        "delete_data_title": "Supprimer les données et paramètres",
+        "delete_data_sub": "Effacer tous les fichiers enregistrés et paramètres de votre dossier personnel",
+        "progress_uninstalling": "Désinstallation en cours...",
+        "success_msg": "Application désinstallée avec succès ✓",
+        "err_prefix": "Impossible de désinstaller :\n{err}",
+        "err_flatpak": "Échec de la suppression du paquet Flatpak",
+        "err_ostree": "Échec de la suppression du paquet via rpm-ostree",
+        "err_pkg_unknown": "Impossible d'identifier le paquet associé à cette application",
+    },
+    "es": {
+        "window_title": "Desinstalar",
+        "system_app_title": "Aplicación esencial del sistema",
+        "system_app_desc": "Esta aplicación es parte esencial de Sadeem OS y no se puede eliminar para proteger la estabilidad del sistema.",
+        "btn_close": "Cerrar",
+        "btn_cancel": "Cancelar",
+        "btn_uninstall": "Desinstalar",
+        "btn_done": "Listo",
+        "confirm_prompt": "¿Está seguro de que desea desinstalar permanentemente esta aplicación de su sistema?",
+        "delete_data_title": "Eliminar datos y ajustes de la aplicación",
+        "delete_data_sub": "Eliminar todos los archivos guardados y configuraciones de su carpeta personal",
+        "progress_uninstalling": "Desinstalando...",
+        "success_msg": "Aplicación desinstalada correctamente ✓",
+        "err_prefix": "No se pudo desinstalar:\n{err}",
+        "err_flatpak": "Error al eliminar el paquete Flatpak",
+        "err_ostree": "Error al eliminar el paquete mediante rpm-ostree",
+        "err_pkg_unknown": "No se pudo identificar el paquete responsable de esta aplicación",
+    },
+    "de": {
+        "window_title": "Deinstallieren",
+        "system_app_title": "Zentrale Systemanwendung",
+        "system_app_desc": "Diese Anwendung ist ein wesentlicher Bestandteil von Sadeem OS und kann zur Wahrung der Systemstabilität nicht entfernt werden.",
+        "btn_close": "Schließen",
+        "btn_cancel": "Abbrechen",
+        "btn_uninstall": "Deinstallieren",
+        "btn_done": "Fertig",
+        "confirm_prompt": "Möchten Sie diese Anwendung wirklich dauerhaft von Ihrem System entfernen?",
+        "delete_data_title": "App-Daten und Einstellungen löschen",
+        "delete_data_sub": "Alle gespeicherten Dateien und Einstellungen aus Ihrem persönlichen Ordner entfernen",
+        "progress_uninstalling": "Wird deinstalliert...",
+        "success_msg": "Anwendung erfolgreich deinstalliert ✓",
+        "err_prefix": "Deinstallation fehlgeschlagen:\n{err}",
+        "err_flatpak": "Flatpak-Paket konnte nicht entfernt werden",
+        "err_ostree": "Paket konnte über rpm-ostree nicht entfernt werden",
+        "err_pkg_unknown": "Zugehöriges Paket für diese Anwendung konnte nicht ermittelt werden",
+    },
+    "tr": {
+        "window_title": "Kaldır",
+        "system_app_title": "Temel Sistem Uygulaması",
+        "system_app_desc": "Bu uygulama Sadeem OS'in temel bir parçasıdır ve sistem kararlılığını korumak için kaldırılamaz.",
+        "btn_close": "Kapat",
+        "btn_cancel": "İptal",
+        "btn_uninstall": "Kaldır",
+        "btn_done": "Bitti",
+        "confirm_prompt": "Bu uygulamayı sisteminizden kalıcı olarak kaldırmak istediğinizden emin misiniz?",
+        "delete_data_title": "Uygulama verilerini ve ayarlarını sil",
+        "delete_data_sub": "Ana klasörünüzdeki tüm kayıtlı dosya ve ayarları kaldır",
+        "progress_uninstalling": "Kaldırılıyor...",
+        "success_msg": "Uygulama başarıyla kaldırıldı ✓",
+        "err_prefix": "Kaldırılamadı:\n{err}",
+        "err_flatpak": "Flatpak paketi kaldırılamadı",
+        "err_ostree": "Paket rpm-ostree ile kaldırılamadı",
+        "err_pkg_unknown": "Bu uygulamaya ait paket belirlenemedi",
+    },
+    "ru": {
+        "window_title": "Удалить",
+        "system_app_title": "Базовое системное приложение",
+        "system_app_desc": "Это приложение является важной частью Sadeem OS и не может быть удалено для сохранения стабильности системы.",
+        "btn_close": "Закрыть",
+        "btn_cancel": "Отмена",
+        "btn_uninstall": "Удалить",
+        "btn_done": "Готово",
+        "confirm_prompt": "Вы уверены, что хотите навсегда удалить это приложение из вашей системы?",
+        "delete_data_title": "Удалить данные и настройки приложения",
+        "delete_data_sub": "Удалить все сохранённые файлы и параметры из домашней папки",
+        "progress_uninstalling": "Удаление...",
+        "success_msg": "Приложение успешно удалено ✓",
+        "err_prefix": "Не удалось удалить:\n{err}",
+        "err_flatpak": "Не удалось удалить пакет Flatpak",
+        "err_ostree": "Не удалось удалить пакет через rpm-ostree",
+        "err_pkg_unknown": "Не удалось определить пакет для этого приложения",
+    },
+    "pt": {
+        "window_title": "Desinstalar",
+        "system_app_title": "Aplicação essencial do sistema",
+        "system_app_desc": "Esta aplicação faz parte integrante do Sadeem OS e não pode ser removida para proteger a estabilidade do sistema.",
+        "btn_close": "Fechar",
+        "btn_cancel": "Cancelar",
+        "btn_uninstall": "Desinstalar",
+        "btn_done": "Concluído",
+        "confirm_prompt": "Tem a certeza de que pretende desinstalar permanentemente esta aplicação do sistema?",
+        "delete_data_title": "Eliminar dados e definições da aplicação",
+        "delete_data_sub": "Remover todos os ficheiros guardados e definições da sua pasta pessoal",
+        "progress_uninstalling": "A desinstalar...",
+        "success_msg": "Aplicação desinstalada com sucesso ✓",
+        "err_prefix": "Não foi possível desinstalar:\n{err}",
+        "err_flatpak": "Falha ao remover o pacote Flatpak",
+        "err_ostree": "Falha ao remover o pacote via rpm-ostree",
+        "err_pkg_unknown": "Não foi possível identificar o pacote desta aplicação",
+    },
+    "it": {
+        "window_title": "Disinstalla",
+        "system_app_title": "Applicazione di sistema essenziale",
+        "system_app_desc": "Questa applicazione è parte integrante di Sadeem OS e non può essere rimossa per garantire la stabilità del sistema.",
+        "btn_close": "Chiudi",
+        "btn_cancel": "Annulla",
+        "btn_uninstall": "Disinstalla",
+        "btn_done": "Fatto",
+        "confirm_prompt": "Sei sicuro di voler disinstallare definitivamente questa applicazione dal tuo sistema?",
+        "delete_data_title": "Elimina dati e impostazioni dell'app",
+        "delete_data_sub": "Rimuovi tutti i file salvati e le impostazioni dalla tua cartella home",
+        "progress_uninstalling": "Disinstallazione in corso...",
+        "success_msg": "Applicazione disinstallata con successo ✓",
+        "err_prefix": "Impossibile disinstallare:\n{err}",
+        "err_flatpak": "Impossibile rimuovere il pacchetto Flatpak",
+        "err_ostree": "Impossibile rimuovere il pacchetto tramite rpm-ostree",
+        "err_pkg_unknown": "Impossibile identificare il pacchetto proprietario di questa applicazione",
+    },
+    "zh": {
+        "window_title": "卸载",
+        "system_app_title": "系统核心应用",
+        "system_app_desc": "此应用是 Sadeem OS 的核心组件，为保持系统稳定无法卸载。",
+        "btn_close": "关闭",
+        "btn_cancel": "取消",
+        "btn_uninstall": "卸载",
+        "btn_done": "完成",
+        "confirm_prompt": "确定要从系统中永久卸载此应用程序吗？",
+        "delete_data_title": "删除应用数据和设置",
+        "delete_data_sub": "从您的主目录中删除所有已保存的文件和设置",
+        "progress_uninstalling": "正在卸载...",
+        "success_msg": "应用已成功卸载 ✓",
+        "err_prefix": "无法卸载：\n{err}",
+        "err_flatpak": "移除 Flatpak 软件包失败",
+        "err_ostree": "通过 rpm-ostree 移除软件包失败",
+        "err_pkg_unknown": "无法确定此应用所属的软件包",
+    },
+}
+
+
+def get_language():
+    for var in ("LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"):
+        val = os.environ.get(var, "")
+        if val:
+            code = val.split(":")[0].split(".")[0].split("_")[0].split("@")[0].lower()
+            if code in TRANSLATIONS:
+                return code
+    try:
+        loc = locale.getlocale()[0]
+        if loc:
+            code = loc.split("_")[0].split(".")[0].lower()
+            if code in TRANSLATIONS:
+                return code
+    except Exception:
+        pass
+    return "en"
+
+
+LANG = get_language()
+
+
+def _t(key):
+    lang_map = TRANSLATIONS.get(LANG, TRANSLATIONS["en"])
+    return lang_map.get(key, TRANSLATIONS["en"].get(key, key))
 
 
 def _decode_target_arg(target):
@@ -325,12 +536,22 @@ def resolve_app_info(target):
 
 class SadeemUninstallerWindow(Adw.ApplicationWindow):
     def __init__(self, app, target_info):
-        super().__init__(application=app, title="إلغاء التثبيت")
+        if LANG in ("ar", "ur"):
+            Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL)
+        super().__init__(application=app, title=_t("window_title"))
         self.target_info = target_info
         app_id, can_uninstall, app_type, display_name, icon_name, desktop_path = target_info
 
+        self._is_uninstalling = False
+        self._destroyed = False
         self.set_default_size(440, 480)
         self.set_modal(True)
+        self.connect("close-request", self._on_close_request)
+        self.connect("destroy", self._on_destroy)
+
+        kctrl = Gtk.EventControllerKey()
+        kctrl.connect("key-pressed", self._on_key_pressed)
+        self.add_controller(kctrl)
 
         # Main Layout Box
         main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -369,16 +590,20 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         icon_box.append(img)
 
         # App Title & Subtitle
-        title_label = Gtk.Label(label=display_name)
-        title_label.add_css_class("title-2")
-        title_label.set_halign(Gtk.Align.CENTER)
-        icon_box.append(title_label)
+        self.title_label = Gtk.Label(label=display_name)
+        self.title_label.add_css_class("title-2")
+        self.title_label.set_halign(Gtk.Align.CENTER)
+        self.title_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.title_label.set_max_width_chars(32)
+        icon_box.append(self.title_label)
 
-        id_label = Gtk.Label(label=app_id)
-        id_label.add_css_class("dim-label")
-        id_label.add_css_class("caption")
-        id_label.set_halign(Gtk.Align.CENTER)
-        icon_box.append(id_label)
+        self.id_label = Gtk.Label(label=app_id)
+        self.id_label.add_css_class("dim-label")
+        self.id_label.add_css_class("caption")
+        self.id_label.set_halign(Gtk.Align.CENTER)
+        self.id_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self.id_label.set_max_width_chars(42)
+        icon_box.append(self.id_label)
 
         self.content_box.append(icon_box)
 
@@ -386,20 +611,18 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
             # Cannot uninstall warning
             status_page = Adw.StatusPage()
             status_page.set_icon_name("dialog-warning-symbolic")
-            status_page.set_title("تطبيق نظام أساسي")
-            status_page.set_description("هذا التطبيق جزء لا يتجزأ من نظام سديم الأساسي ولا يمكن إزالته لحماية استقرار النظام.")
+            status_page.set_title(_t("system_app_title"))
+            status_page.set_description(_t("system_app_desc"))
             self.content_box.append(status_page)
 
-            close_btn = Gtk.Button(label="إغلاق")
+            close_btn = Gtk.Button(label=_t("btn_close"))
             close_btn.set_halign(Gtk.Align.CENTER)
             close_btn.connect("clicked", lambda b: self.close())
             self.content_box.append(close_btn)
             return
 
         # Confirmation question
-        prompt_label = Gtk.Label(
-            label="هل أنت متأكد من رغبتك في إلغاء تثبيت هذا التطبيق نهائياً من نظامك؟"
-        )
+        prompt_label = Gtk.Label(label=_t("confirm_prompt"))
         prompt_label.set_wrap(True)
         prompt_label.set_justify(Gtk.Justification.CENTER)
         prompt_label.add_css_class("body")
@@ -410,8 +633,8 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         if app_type == 'flatpak':
             pref_group = Adw.PreferencesGroup()
             self.delete_data_switch = Adw.SwitchRow()
-            self.delete_data_switch.set_title("حذف بيانات التطبيق وإعداداته")
-            self.delete_data_switch.set_subtitle("إزالة كافة الملفات المحفوظة والإعدادات من مجلدك الشخصي")
+            self.delete_data_switch.set_title(_t("delete_data_title"))
+            self.delete_data_switch.set_subtitle(_t("delete_data_sub"))
             self.delete_data_switch.set_active(False)
             pref_group.add(self.delete_data_switch)
             self.content_box.append(pref_group)
@@ -422,7 +645,7 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         self.spinner = Gtk.Spinner()
         self.spinner.set_size_request(32, 32)
         self.progress_box.append(self.spinner)
-        self.progress_label = Gtk.Label(label="جاري إلغاء التثبيت...")
+        self.progress_label = Gtk.Label(label=_t("progress_uninstalling"))
         self.progress_label.add_css_class("dim-label")
         self.progress_box.append(self.progress_label)
         self.content_box.append(self.progress_box)
@@ -432,12 +655,12 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         self.btn_box.set_halign(Gtk.Align.CENTER)
         self.btn_box.set_margin_top(12)
 
-        self.cancel_btn = Gtk.Button(label="إلغاء")
+        self.cancel_btn = Gtk.Button(label=_t("btn_cancel"))
         self.cancel_btn.set_size_request(120, -1)
         self.cancel_btn.connect("clicked", lambda b: self.close())
         self.btn_box.append(self.cancel_btn)
 
-        self.uninstall_btn = Gtk.Button(label="إلغاء التثبيت")
+        self.uninstall_btn = Gtk.Button(label=_t("btn_uninstall"))
         self.uninstall_btn.set_size_request(140, -1)
         self.uninstall_btn.add_css_class("destructive-action")
         self.uninstall_btn.connect("clicked", self.on_start_uninstall)
@@ -445,7 +668,22 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
 
         self.content_box.append(self.btn_box)
 
+    def _on_key_pressed(self, _ctrl, keyval, _keycode, _state):
+        if keyval == Gdk.KEY_Escape and not self._is_uninstalling:
+            self.close()
+            return True
+        return False
+
+    def _on_close_request(self, *_args):
+        if self._is_uninstalling:
+            return True
+        return False
+
+    def _on_destroy(self, *_args):
+        self._destroyed = True
+
     def on_start_uninstall(self, btn):
+        self._is_uninstalling = True
         self.cancel_btn.set_sensitive(False)
         self.uninstall_btn.set_sensitive(False)
         self.uninstall_btn.set_visible(False)
@@ -472,7 +710,7 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
                 if res.returncode == 0:
                     success = True
                 else:
-                    error_msg = res.stderr.strip() or res.stdout.strip() or "فشلت عملية إزالة حزمة Flatpak"
+                    error_msg = res.stderr.strip() or res.stdout.strip() or _t("err_flatpak")
 
             elif app_type == 'user_app':
                 meta = _parse_desktop_metadata(desktop_path)
@@ -518,9 +756,9 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
                     if res.returncode == 0:
                         success = True
                     else:
-                        error_msg = res.stderr.strip() or res.stdout.strip() or "فشلت عملية إزالة الحزمة عبر rpm-ostree"
+                        error_msg = res.stderr.strip() or res.stdout.strip() or _t("err_ostree")
                 else:
-                    error_msg = "تعذر تحديد الحزمة المسؤولة عن هذا التطبيق"
+                    error_msg = _t("err_pkg_unknown")
 
         except Exception as e:
             error_msg = str(e)
@@ -528,29 +766,33 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         GLib.idle_add(self._on_uninstall_finished, success, error_msg)
 
     def _on_uninstall_finished(self, success, error_msg):
+        self._is_uninstalling = False
+        if getattr(self, "_destroyed", False):
+            return False
         self.spinner.stop()
         self.progress_box.set_visible(False)
 
         if success:
-            self.progress_label.set_text("تم إلغاء تثبيت التطبيق بنجاح ✓")
+            self.progress_label.set_text(_t("success_msg"))
             self.progress_label.remove_css_class("dim-label")
             self.progress_label.add_css_class("success")
             self.progress_box.set_visible(True)
 
             self.cancel_btn.set_visible(False)
-            done_btn = Gtk.Button(label="تم")
+            done_btn = Gtk.Button(label=_t("btn_done"))
             done_btn.set_size_request(140, -1)
             done_btn.add_css_class("suggested-action")
             done_btn.connect("clicked", lambda b: self.close())
             self.btn_box.append(done_btn)
         else:
-            self.progress_label.set_text(f"تعذر إلغاء التثبيت:\n{error_msg}")
+            self.progress_label.set_text(_t("err_prefix").format(err=error_msg))
             self.progress_label.remove_css_class("dim-label")
             self.progress_label.add_css_class("error")
             self.progress_box.set_visible(True)
 
             self.cancel_btn.set_sensitive(True)
-            self.cancel_btn.set_label("إغلاق")
+            self.cancel_btn.set_label(_t("btn_close"))
+        return False
 
 
 class SadeemUninstallerApp(Adw.Application):

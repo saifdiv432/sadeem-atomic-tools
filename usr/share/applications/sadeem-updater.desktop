@@ -16,5 +16,5 @@ Icon=sadeem-updater
 NoDisplay=true
 Terminal=false
 Type=Application
-Categories=System;Settings;GTK;
+Categories=System;GTK;
 Keywords=update;upgrade;system;flatpak;sadeem;تحديث;ترقية;سديم;

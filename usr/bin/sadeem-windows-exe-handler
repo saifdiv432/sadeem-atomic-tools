@@ -650,12 +650,13 @@ def launch_installed_silent(target_path, exec_args=None):
     ret = proc.poll()
     details = ""
     if ret is not None:
-        if log_path and os.path.exists(log_path):
+        if ret != 0 and log_path and os.path.exists(log_path):
             try:
                 with open(log_path, "r", encoding="utf-8", errors="replace") as f:
                     details = f.read().strip()
             except OSError:
                 details = ""
+        if log_path and os.path.exists(log_path):
             try:
                 os.remove(log_path)
             except OSError:
@@ -687,6 +688,7 @@ def _ensure_gtk():
 
 def create_runner_window_class():
     Gtk, Adw, GLib, Gio, Gdk = _ensure_gtk()
+    from gi.repository import Pango
 
     class SadeemWindowsRunnerWindow(Adw.ApplicationWindow):
         def __init__(self, app, target_path=None, exec_args=None, initial_error=None):
@@ -696,6 +698,7 @@ def create_runner_window_class():
             self.exec_args = exec_args or ""
             self._initial_error = initial_error
             self._is_cancelled = False
+            self._is_busy = False
             self._launched_ok = False
             self._destroyed = False
             self._current_proc = None
@@ -714,6 +717,10 @@ def create_runner_window_class():
             # Connect destroy / close to cleanup
             self.connect("close-request", self._on_close_request)
             self.connect("destroy", self._on_destroy)
+
+            key_ctrl = Gtk.EventControllerKey()
+            key_ctrl.connect("key-pressed", self._on_key_pressed)
+            self.add_controller(key_ctrl)
 
             # Start execution or display initial error
             GLib.idle_add(self._start_workflow)
@@ -792,7 +799,7 @@ def create_runner_window_class():
             # Filename label
             self.file_label = Gtk.Label()
             self.file_label.add_css_class("title-3")
-            self.file_label.set_ellipsize(3)  # PANGO_ELLIPSIZE_END
+            self.file_label.set_ellipsize(Pango.EllipsizeMode.END)
             self.file_label.set_justify(Gtk.Justification.CENTER)
             filename = os.path.basename(self.target_path) if self.target_path else ""
             self.file_label.set_text(filename)
@@ -987,9 +994,17 @@ def create_runner_window_class():
                 pass
             self.close()
 
+        def _on_key_pressed(self, _controller, keyval, _keycode, _state):
+            """Close the window on Escape only when idle (not running worker setup/launch)."""
+            if keyval == Gdk.KEY_Escape and not getattr(self, "_is_busy", False):
+                self.close()
+                return True
+            return False
+
         def show_error(self, title, desc, details=None, show_welcome=False, show_bottles=True):
             if getattr(self, "_destroyed", False):
                 return False
+            self._is_busy = False
             self._stop_pulse()
             self.err_title_label.set_text(title)
             self.err_desc_label.set_text(desc)
@@ -1009,6 +1024,7 @@ def create_runner_window_class():
         def _finish_launch_success(self):
             if getattr(self, "_destroyed", False) or self._is_cancelled:
                 return False
+            self._is_busy = False
             self._launched_ok = True
             self.close()
             return False
@@ -1047,10 +1063,17 @@ def create_runner_window_class():
                 return False
 
             # 3. Check bottle and start runner thread
+            self._is_busy = True
             threading.Thread(target=self._worker_thread, daemon=True).start()
             return False
 
         def _worker_thread(self):
+            try:
+                self._worker_thread_impl()
+            finally:
+                self._is_busy = False
+
+        def _worker_thread_impl(self):
             GLib.idle_add(self._start_pulse)
 
             # Step 3a: Provision bottle if not present (synchronized across concurrent launches)

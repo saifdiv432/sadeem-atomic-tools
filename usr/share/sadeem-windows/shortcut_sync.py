@@ -741,9 +741,10 @@ def _extract_pe_icon_bytes(pe_path, icon_index=0):
                 dib_w, dib_h = struct.unpack_from("<ii", best_blob, 4)
                 dib_bpp = struct.unpack_from("<H", best_blob, 14)[0]
                 actual_h = abs(dib_h) // 2
-                bw = dib_w if 0 < dib_w < 256 else 0
-                bh = actual_h if 0 < actual_h < 256 else 0
-                ico_entries.append((dib_w * actual_h, dib_bpp, bw, bh, 0, 1, dib_bpp, best_blob))
+                if dib_w > 0 and actual_h > 0:
+                    bw = dib_w if 0 < dib_w < 256 else 0
+                    bh = actual_h if 0 < actual_h < 256 else 0
+                    ico_entries.append((dib_w * actual_h, dib_bpp, bw, bh, 0, 1, dib_bpp, best_blob))
 
     if not ico_entries:
         return None
@@ -952,7 +953,6 @@ def is_junk_shortcut(parsed):
     for text in (
         parsed.get("shortcut_name"),
         parsed.get("description"),
-        os.path.basename(os.path.dirname(target)),
         target_base,
     ):
         if _is_junk_text(text):
