@@ -58,6 +58,7 @@ jobs:
         run: |
           export NO_AT_BRIDGE=1
           export GDK_RENDERING=cairo
+          export GSK_RENDERER=cairo
           if command -v xvfb-run >/dev/null 2>&1; then
             xvfb-run -a dbus-run-session -- python3 -B -m unittest discover -s tests -v
           else
