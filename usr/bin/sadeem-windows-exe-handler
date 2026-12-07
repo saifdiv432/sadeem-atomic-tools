@@ -299,13 +299,16 @@ def _t(key):
 
 
 def decode_target_path(arg):
-    if not arg:
+    if not arg or not str(arg).strip():
         return None
-    if arg.startswith("file://"):
-        parsed = urllib.parse.urlparse(arg)
+    s = str(arg).strip()
+    if s.startswith("file://"):
+        parsed = urllib.parse.urlparse(s)
         path = urllib.parse.unquote(parsed.path)
     else:
-        path = arg
+        path = s
+    if not path.strip():
+        return None
     return os.path.abspath(os.path.expanduser(path))
 
 
@@ -694,6 +697,7 @@ def create_runner_window_class():
             self._initial_error = initial_error
             self._is_cancelled = False
             self._launched_ok = False
+            self._destroyed = False
             self._current_proc = None
             self._pulse_timeout_id = None
 
@@ -709,6 +713,7 @@ def create_runner_window_class():
 
             # Connect destroy / close to cleanup
             self.connect("close-request", self._on_close_request)
+            self.connect("destroy", self._on_destroy)
 
             # Start execution or display initial error
             GLib.idle_add(self._start_workflow)
@@ -919,7 +924,24 @@ def create_runner_window_class():
             self.stack.add_named(error_box, "error")
             self.stack.set_visible_child_name("progress")
 
+        def _on_destroy(self, *_args):
+            self._destroyed = True
+            self._stop_pulse()
+
+        def _update_progress_labels(self, title=None, desc=None, status=None):
+            if getattr(self, "_destroyed", False) or self._is_cancelled:
+                return False
+            if title is not None:
+                self.title_label.set_text(title)
+            if desc is not None:
+                self.desc_label.set_text(desc)
+            if status is not None:
+                self.status_label.set_text(status)
+            return False
+
         def _start_pulse(self):
+            if getattr(self, "_destroyed", False) or self._is_cancelled:
+                return False
             if not self._pulse_timeout_id:
                 self._pulse_timeout_id = GLib.timeout_add(100, self._on_pulse_tick)
             return False
@@ -930,9 +952,10 @@ def create_runner_window_class():
                 self._pulse_timeout_id = None
 
         def _on_pulse_tick(self):
-            if not self._is_cancelled and not self._launched_ok:
+            if not getattr(self, "_destroyed", False) and not self._is_cancelled and not self._launched_ok:
                 self.progress_bar.pulse()
                 return True
+            self._pulse_timeout_id = None
             return False
 
         def _on_close_request(self, window):
@@ -965,6 +988,8 @@ def create_runner_window_class():
             self.close()
 
         def show_error(self, title, desc, details=None, show_welcome=False, show_bottles=True):
+            if getattr(self, "_destroyed", False):
+                return False
             self._stop_pulse()
             self.err_title_label.set_text(title)
             self.err_desc_label.set_text(desc)
@@ -982,6 +1007,8 @@ def create_runner_window_class():
             return False
 
         def _finish_launch_success(self):
+            if getattr(self, "_destroyed", False) or self._is_cancelled:
+                return False
             self._launched_ok = True
             self.close()
             return False
@@ -1043,9 +1070,12 @@ def create_runner_window_class():
 
                 try:
                     if not is_bottle_present() and not self._is_cancelled:
-                        GLib.idle_add(self.title_label.set_text, _t("preparing_title"))
-                        GLib.idle_add(self.desc_label.set_text, _t("preparing_desc"))
-                        GLib.idle_add(self.status_label.set_text, _t("creating_bottle"))
+                        GLib.idle_add(
+                            self._update_progress_labels,
+                            _t("preparing_title"),
+                            _t("preparing_desc"),
+                            _t("creating_bottle"),
+                        )
 
                         cmd_new = [
                             "flatpak",
@@ -1103,8 +1133,12 @@ def create_runner_window_class():
                 return
 
             # Step 3b: Launch executable inside Sadeem-Windows bottle
-            GLib.idle_add(self.title_label.set_text, _t("launching_app"))
-            GLib.idle_add(self.status_label.set_text, _t("launching_app"))
+            GLib.idle_add(
+                self._update_progress_labels,
+                _t("launching_app"),
+                None,
+                _t("launching_app"),
+            )
 
             cmd_run = build_bottles_run_cmd(self.target_path, self.exec_args)
             log_path = None
@@ -1266,11 +1300,15 @@ def parse_cli_args(argv):
                 i += 1
         return {"mode": "launch-installed", "target": target, "args": exec_args}
 
-    # Normal GUI mode (single path, %U URL, or binfmt wrapper `"$1" "$@"`)
+    # Normal GUI mode (single path, %U URL, direct CLI args, or binfmt wrapper `"$1" "$@"`)
     target = decode_target_path(argv[0])
     exec_args = ""
-    if len(argv) > 2 and decode_target_path(argv[1]) == target:
-        exec_args = shlex.join(argv[2:])
+    if len(argv) >= 2:
+        if decode_target_path(argv[1]) == target:
+            if len(argv) > 2:
+                exec_args = shlex.join(argv[2:])
+        else:
+            exec_args = shlex.join(argv[1:])
     return {"mode": "gui", "target": target, "args": exec_args}
 
 

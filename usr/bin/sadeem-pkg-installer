@@ -11,11 +11,30 @@ import os
 import re
 import subprocess
 import threading
+import urllib.parse
 import gi
 
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Gio, Gdk
+
+
+def _resolve_pkg_arg(arg):
+    """Convert file:// URIs or local paths into an absolute filesystem path, or None."""
+    if not arg or not str(arg).strip():
+        return None
+    s = str(arg).strip()
+    if s.startswith("file://"):
+        try:
+            gpath = Gio.File.new_for_uri(s).get_path()
+            if gpath:
+                return os.path.abspath(gpath)
+        except Exception:
+            pass
+        parsed = urllib.parse.urlparse(s)
+        if parsed.scheme == "file" and parsed.path:
+            return os.path.abspath(urllib.parse.unquote(parsed.path))
+    return os.path.abspath(os.path.expanduser(s))
 
 
 def _distrobox_container_exists(box_name):
@@ -235,8 +254,9 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         self.set_default_size(460, 320)
         self.set_resizable(False)
 
-        self.pkg_path = os.path.abspath(pkg_path) if pkg_path else None
+        self.pkg_path = _resolve_pkg_arg(pkg_path)
         self._is_installing = False
+        self.connect("close-request", self._on_close_request)
 
         self.apply_custom_css()
 
@@ -362,6 +382,28 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
                 Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
             )
 
+    def _on_close_request(self, *_args):
+        """Block accidental window close while dnf/apt transaction is in progress."""
+        if self._is_installing:
+            return True
+        return False
+
+    def load_package(self, pkg_path):
+        """Load a new package into the existing window if idle."""
+        if self._is_installing:
+            return False
+        self.pkg_path = _resolve_pkg_arg(pkg_path)
+        self.status_label.remove_css_class("status-error")
+        self.status_label.remove_css_class("status-success")
+        self.status_label.set_text(_t("status_ready"))
+        self.install_btn.set_visible(True)
+        self.install_btn.set_sensitive(True)
+        self.cancel_btn.remove_css_class("suggested-action")
+        self.cancel_btn.set_label(_t("btn_cancel"))
+        self.cancel_btn.set_sensitive(True)
+        self.inspect_package()
+        return True
+
     def inspect_package(self):
         if not self.pkg_path or not os.path.isfile(self.pkg_path):
             self.name_label.set_text(_t("err_no_file"))
@@ -485,7 +527,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             if is_rpm:
                 install_cmd = [
                     "distrobox", "enter", box_name, "--",
-                    "sudo", "dnf", "install", "-y", abs_pkg_path
+                    "sudo", "dnf", "install", "-y", "--", abs_pkg_path
                 ]
             else:
                 install_cmd = [
@@ -557,7 +599,9 @@ class SadeemPkgInstallerApp(Adw.Application):
         args = command_line.get_arguments()
         # args[0] is executable name, args[1] is file if passed
         if len(args) > 1:
-            self.pkg_arg = args[1]
+            self.pkg_arg = _resolve_pkg_arg(args[1])
+            if self.window and self.pkg_arg:
+                self.window.load_package(self.pkg_arg)
         self.activate()
         return 0
 
@@ -566,11 +610,13 @@ class SadeemPkgInstallerApp(Adw.Application):
             Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL)
         if not self.window:
             self.window = SadeemPkgInstallerWindow(self, pkg_path=self.pkg_arg)
+        elif self.pkg_arg and self.window.pkg_path != self.pkg_arg:
+            self.window.load_package(self.pkg_arg)
         self.window.present()
 
 
 def main():
-    pkg_from_sys = sys.argv[1] if len(sys.argv) > 1 else None
+    pkg_from_sys = _resolve_pkg_arg(sys.argv[1]) if len(sys.argv) > 1 else None
     app = SadeemPkgInstallerApp()
     if pkg_from_sys:
         app.pkg_arg = pkg_from_sys

@@ -99,6 +99,13 @@ def _clean_str(val):
     return val.replace("\x00", "").strip()
 
 
+def _strip_outer_quotes(val):
+    s = _clean_str(val)
+    while len(s) >= 2 and ((s[0] == '"' and s[-1] == '"') or (s[0] == "'" and s[-1] == "'")):
+        s = s[1:-1].strip()
+    return s
+
+
 def _read_c_str(buf, offset, limit, encoding="cp1252"):
     if offset <= 0 or offset >= limit or offset >= len(buf):
         return ""
@@ -271,7 +278,8 @@ def resolve_windows_path(win_path, bottle_dir, base_dir=None, hint_path=None):
     if not win_path or not bottle_dir:
         return None
 
-    expanded = expand_windows_env_vars(_clean_str(win_path), bottle_dir, hint_path=hint_path)
+    cleaned_input = _strip_outer_quotes(win_path)
+    expanded = _strip_outer_quotes(expand_windows_env_vars(cleaned_input, bottle_dir, hint_path=hint_path))
     if not expanded:
         return None
 
@@ -323,17 +331,17 @@ def resolve_windows_path(win_path, bottle_dir, base_dir=None, hint_path=None):
 
 
 def split_icon_location_spec(icon_spec):
-    """Split 'C:\\path\\app.exe,-128' into ('C:\\path\\app.exe', -128) or (spec, None)."""
+    """Split 'C:\\path\\app.exe,-128' or '\"C:\\App\\icon.ico\",0' into clean path and index."""
     spec = _clean_str(icon_spec)
     if not spec:
         return "", None
     m = re.match(r"^(.*),\s*(-?\d+)\s*$", spec)
     if m:
         try:
-            return _clean_str(m.group(1)), int(m.group(2))
+            return _strip_outer_quotes(m.group(1)), int(m.group(2))
         except ValueError:
             pass
-    return spec, None
+    return _strip_outer_quotes(spec), None
 
 
 def parse_lnk(lnk_path, bottle_dir=None):

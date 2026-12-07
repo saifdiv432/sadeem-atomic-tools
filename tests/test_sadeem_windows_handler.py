@@ -1082,5 +1082,212 @@ class TestWave1SecurityAndCorrectness(unittest.TestCase):
             self.assertNotIn("/var/home/" + "saifeldin", f.read())
 
 
+class TestPhase1AuditAtomicToolsFixes(unittest.TestCase):
+    """Regression tests verifying Phase 1 audit fixes across sadeem-atomic-tools."""
+
+    def _load_script_module(self, name, rel_path):
+        full_path = os.path.join(REPO_ROOT, rel_path)
+        spec = importlib.util.spec_from_loader(
+            name,
+            importlib.machinery.SourceFileLoader(name, full_path),
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_uninstaller_path_containment_file_uri_null_display_and_icon_cleanup(self):
+        from urllib.parse import quote
+        mod = self._load_script_module("sadeem_uninst_p1", "usr/bin/sadeem-uninstaller")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            apps_dir = os.path.join(tmp, ".local", "share", "applications")
+            evil_dir = os.path.join(tmp, ".local", "share", "applications_evil")
+            icons_dir = os.path.join(tmp, "win_icons")
+            outside_icon = os.path.join(tmp, "shared_icon.png")
+            os.makedirs(apps_dir, exist_ok=True)
+            os.makedirs(evil_dir, exist_ok=True)
+            os.makedirs(icons_dir, exist_ok=True)
+
+            valid_desk = os.path.join(apps_dir, "demo.desktop")
+            evil_desk = os.path.join(evil_dir, "evil.desktop")
+            win_icon = os.path.join(icons_dir, "demo-123.png")
+            for p in (valid_desk, evil_desk, win_icon, outside_icon):
+                with open(p, "wb") as fp:
+                    fp.write(b"x")
+
+            self.assertTrue(mod._is_path_within(valid_desk, apps_dir))
+            self.assertFalse(mod._is_path_within(evil_desk, apps_dir))
+
+            # Symlink escape rejected by _is_path_within
+            esc_link = os.path.join(apps_dir, "escape.desktop")
+            os.symlink(evil_desk, esc_link)
+            self.assertFalse(mod._is_path_within(esc_link, apps_dir))
+
+            # file:// URI + system locale (None) + '--' passed to flatpak info
+            with open(valid_desk, "w", encoding="utf-8") as fp:
+                fp.write("[Desktop Entry]\nName=Demo App\nName[fr]=Appli Demo\nIcon=demo\n")
+
+            seen_cmds = []
+            def fake_run(cmd, **_kw):
+                seen_cmds.append(list(cmd))
+                return subprocess.CompletedProcess(cmd, 1, stdout="", stderr="")
+
+            with mock.patch.object(mod.os.path, "expanduser", side_effect=lambda p: p.replace("~", tmp) if "~" in p else p), \
+                 mock.patch.object(mod.subprocess, "run", side_effect=fake_run), \
+                 mock.patch.object(mod.subprocess, "check_output", side_effect=OSError("no ostree")):
+                # Patch GLib.KeyFile.get_locale_string spy
+                orig_get_loc = mod.GLib.KeyFile.get_locale_string
+                loc_args = []
+                def spy_get_loc(kf_self, grp, key, lang_arg):
+                    loc_args.append(lang_arg)
+                    return orig_get_loc(kf_self, grp, key, lang_arg)
+                with mock.patch.object(mod.GLib.KeyFile, "get_locale_string", spy_get_loc):
+                    app_id, can_un, app_type, dname, _ico, dpath = mod.resolve_app_info(
+                        "file://" + quote(valid_desk)
+                    )
+            self.assertEqual(app_id, "demo")
+            self.assertTrue(can_un)
+            self.assertEqual(app_type, "user_app")
+            self.assertEqual(loc_args, [None])
+            self.assertEqual(seen_cmds[0][:3], ["flatpak", "info", "--"])
+
+            # Null display in SadeemUninstallerWindow does not crash
+            with mock.patch.object(mod.Gdk.Display, "get_default", return_value=None):
+                win = mod.SadeemUninstallerWindow(None, ("demo", True, "user_app", "Demo", "missing-icon", valid_desk))
+                win.destroy()
+
+            # Extracted Windows icon removed on uninstall, outside icon untouched, atomic excluded.json
+            excl_file = os.path.join(tmp, "excl", "excluded.json")
+            meta_inside = {
+                "windows_managed": True,
+                "windows_target": os.path.join(tmp, "game.exe"),
+                "windows_lnk": "",
+                "windows_icon": win_icon,
+            }
+            with mock.patch.dict(sys.modules, {"shortcut_sync": None}):
+                mod._remove_windows_shortcuts_and_exclude(
+                    meta_inside, bottle_dir=tmp, excluded_file=excl_file, icons_dir=icons_dir
+                )
+            self.assertFalse(os.path.exists(win_icon))
+            self.assertTrue(os.path.isfile(excl_file))
+
+            # Outside icon must NEVER be deleted
+            meta_out = {
+                "windows_managed": True,
+                "windows_target": os.path.join(tmp, "game2.exe"),
+                "windows_lnk": "",
+                "windows_icon": outside_icon,
+            }
+            mod._remove_windows_shortcuts_and_exclude(
+                meta_out, bottle_dir=tmp, excluded_file=excl_file, icons_dir=icons_dir
+            )
+            self.assertTrue(os.path.exists(outside_icon))
+
+    def test_pkg_installer_file_uri_reload_and_close_request_guard(self):
+        from urllib.parse import quote
+        pkg_mod = self._load_script_module("sadeem_pkg_p1", "usr/bin/sadeem-pkg-installer")
+
+        class _MockCmdLine:
+            def __init__(self, args):
+                self._args = args
+
+            def get_arguments(self):
+                return self._args
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p1 = os.path.join(tmp, "pkg_one.rpm")
+            p2 = os.path.join(tmp, "pkg_two.deb")
+            with open(p1, "wb") as f:
+                f.write(b"RPM1")
+            with open(p2, "wb") as f:
+                f.write(b"DEB2")
+
+            self.assertEqual(pkg_mod._resolve_pkg_arg("file://" + quote(p1)), os.path.abspath(p1))
+            self.assertIsNone(pkg_mod._resolve_pkg_arg("   "))
+
+            app = pkg_mod.SadeemPkgInstallerApp()
+            app.set_application_id("org.sadeem.PkgTestP1")
+            app.set_flags(pkg_mod.Gio.ApplicationFlags.NON_UNIQUE | pkg_mod.Gio.ApplicationFlags.HANDLES_COMMAND_LINE)
+            app.register(None)
+            try:
+                app.do_command_line(_MockCmdLine(["sadeem-pkg-installer", "file://" + quote(p1)]))
+                self.assertIsNotNone(app.window)
+                self.assertEqual(app.window.pkg_path, os.path.abspath(p1))
+                self.assertEqual(app.window.name_label.get_text(), "pkg_one.rpm")
+
+                # Second invocation updates existing window cleanly
+                app.do_command_line(_MockCmdLine(["sadeem-pkg-installer", "file://" + quote(p2)]))
+                self.assertEqual(app.window.pkg_path, os.path.abspath(p2))
+                self.assertEqual(app.window.name_label.get_text(), "pkg_two.deb")
+
+                # Close request blocked while installing, allowed when idle
+                self.assertFalse(app.window._on_close_request())
+                app.window._is_installing = True
+                self.assertTrue(app.window._on_close_request())
+                app.window._is_installing = False
+            finally:
+                if app.window:
+                    app.window.destroy()
+
+            # Verify '--' precedes package path in dnf install
+            import inspect
+            src = inspect.getsource(pkg_mod.SadeemPkgInstallerWindow._run_install_thread)
+            self.assertIn('"sudo", "dnf", "install", "-y", "--", abs_pkg_path', src)
+
+    def test_exe_handler_direct_cli_args_blank_decode_and_destroyed_guards(self):
+        handler = _load_handler_module()
+
+        self.assertIsNone(handler.decode_target_path(""))
+        self.assertIsNone(handler.decode_target_path("   "))
+        self.assertIsNone(handler.decode_target_path("file://"))
+
+        # Direct CLI invocation preserves extra flags instead of dropping them
+        parsed_direct = handler.parse_cli_args(["/tmp/game.exe", "-windowed", "--res=1080"])
+        self.assertEqual(parsed_direct["mode"], "gui")
+        self.assertEqual(parsed_direct["target"], os.path.abspath("/tmp/game.exe"))
+        self.assertEqual(parsed_direct["args"], "-windowed --res=1080")
+
+        # Destroyed window guards UI idle updates cleanly
+        WinCls = handler.create_runner_window_class()
+        win = WinCls(app=None, target_path="/tmp/game.exe")
+        win._on_destroy(win)
+        self.assertTrue(win._destroyed)
+        self.assertFalse(win._update_progress_labels(title="X", desc="Y", status="Z"))
+        self.assertFalse(win._finish_launch_success())
+        self.assertFalse(win.show_error("T", "D"))
+        win.destroy()
+
+    def test_shortcut_sync_quoted_windows_paths_and_shell_scripts(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            bottle = os.path.join(tmp, "bottle")
+            app_dir = os.path.join(bottle, "drive_c", "Program Files", "My App")
+            os.makedirs(app_dir, exist_ok=True)
+            exe_path = os.path.join(app_dir, "app.exe")
+            ico_path = os.path.join(app_dir, "icon.ico")
+            for p in (exe_path, ico_path):
+                with open(p, "wb") as fp:
+                    fp.write(b"MZ")
+
+            self.assertEqual(
+                shortcut_sync.resolve_windows_path('"C:\\Program Files\\My App\\app.exe"', bottle),
+                os.path.realpath(exe_path),
+            )
+            self.assertEqual(
+                shortcut_sync.split_icon_location_spec('"C:\\Program Files\\My App\\icon.ico", -5'),
+                ("C:\\Program Files\\My App\\icon.ico", -5),
+            )
+
+        with open(os.path.join(REPO_ROOT, "usr/bin/sadeem-init-sandbox"), "r", encoding="utf-8") as f:
+            init_src = f.read()
+        self.assertIn("command -v distrobox", init_src)
+        self.assertNotIn("|| true\n            patch_desktop", init_src)
+        self.assertIn("$HOST_NM_BIN", init_src)
+
+        with open(os.path.join(REPO_ROOT, "usr/bin/sadeem-flatpak-setup"), "r", encoding="utf-8") as f:
+            fp_src = f.read()
+        self.assertIn("mapfile -t APPS", fp_src)
+        self.assertIn("with open(", fp_src)
+
+
 if __name__ == "__main__":
     unittest.main()

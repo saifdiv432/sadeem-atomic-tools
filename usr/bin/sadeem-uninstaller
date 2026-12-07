@@ -12,13 +12,44 @@ import re
 import json
 import shlex
 import subprocess
+import tempfile
 import threading
+import urllib.parse
+from pathlib import Path
 import gi
 
 gi.require_version('Gdk', '4.0')
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gdk, Gtk, Adw, GLib, Gio
+
+
+def _decode_target_arg(target):
+    """Convert file:// URIs cleanly into a stripped local path or app id string."""
+    s = (target or '').strip()
+    if s.startswith('file://'):
+        try:
+            gpath = Gio.File.new_for_uri(s).get_path()
+            if gpath:
+                return gpath
+        except Exception:
+            pass
+        parsed = urllib.parse.urlparse(s)
+        if parsed.scheme == 'file' and parsed.path:
+            return urllib.parse.unquote(parsed.path)
+    return s
+
+
+def _is_path_within(child_path, parent_dir):
+    """Return True iff realpath(child_path) is strictly inside realpath(parent_dir)."""
+    if not child_path or not parent_dir:
+        return False
+    try:
+        child = Path(os.path.realpath(child_path))
+        parent = Path(os.path.realpath(parent_dir))
+        return child != parent and child.is_relative_to(parent)
+    except (OSError, ValueError):
+        return False
 
 
 def _parse_desktop_metadata(desktop_path):
@@ -28,6 +59,7 @@ def _parse_desktop_metadata(desktop_path):
         'windows_managed': False,
         'windows_target': '',
         'windows_lnk': '',
+        'windows_icon': '',
     }
     if not desktop_path or not os.path.isfile(desktop_path):
         return meta
@@ -48,6 +80,8 @@ def _parse_desktop_metadata(desktop_path):
                 v = v.strip()
                 if k == 'Exec':
                     meta['exec'] = v
+                elif k == 'Icon':
+                    meta['windows_icon'] = v
                 elif k == 'X-Sadeem-Windows-Managed' and v.lower() == 'true':
                     meta['windows_managed'] = True
                 elif k == 'X-Sadeem-Windows-Target':
@@ -89,8 +123,8 @@ def _extract_distrobox_target(exec_cmd, app_id):
     return (box_name, exp_app) if exp_app else (None, None)
 
 
-def _remove_windows_shortcuts_and_exclude(meta, bottle_dir=None, excluded_file=None):
-    """Remove matching .lnk shortcuts for an uninstalled Windows app and record exclusion."""
+def _remove_windows_shortcuts_and_exclude(meta, bottle_dir=None, excluded_file=None, icons_dir=None):
+    """Remove matching .lnk shortcuts & extracted icon for an uninstalled Windows app and record exclusion."""
     sync_dir = '/usr/share/sadeem-windows'
     local_sync = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'share', 'sadeem-windows')
     for candidate in (local_sync, sync_dir):
@@ -106,11 +140,23 @@ def _remove_windows_shortcuts_and_exclude(meta, bottle_dir=None, excluded_file=N
 
     lnk_path = (meta or {}).get('windows_lnk') or ''
     target_exe = (meta or {}).get('windows_target') or ''
+    icon_path = (meta or {}).get('windows_icon') or ''
     eff_bottle = bottle_dir or (
         shortcut_sync.DEFAULT_BOTTLE_DIR
         if shortcut_sync
         else os.path.expanduser('~/.var/app/com.usebottles.bottles/data/bottles/bottles/Sadeem-Windows')
     )
+    eff_icons_dir = icons_dir or (
+        shortcut_sync.DEFAULT_ICONS_DIR
+        if shortcut_sync
+        else os.path.expanduser('~/.local/share/sadeem-windows/icons')
+    )
+
+    if icon_path and os.path.isfile(icon_path) and _is_path_within(icon_path, eff_icons_dir):
+        try:
+            os.remove(icon_path)
+        except OSError:
+            pass
 
     if lnk_path and os.path.isfile(lnk_path):
         try:
@@ -147,7 +193,8 @@ def _remove_windows_shortcuts_and_exclude(meta, bottle_dir=None, excluded_file=N
         excl_path = os.path.abspath(
             excluded_file or os.path.expanduser('~/.local/share/sadeem-windows/excluded.json')
         )
-        os.makedirs(os.path.dirname(excl_path), exist_ok=True)
+        excl_dir = os.path.dirname(excl_path)
+        os.makedirs(excl_dir, exist_ok=True)
         data = {'targets': [], 'lnks': []}
         if os.path.isfile(excl_path):
             try:
@@ -162,8 +209,18 @@ def _remove_windows_shortcuts_and_exclude(meta, bottle_dir=None, excluded_file=N
             data['targets'] = sorted(set(data['targets']) | {os.path.realpath(target_exe).lower(), os.path.abspath(target_exe).lower()})
         if lnk_path:
             data['lnks'] = sorted(set(data['lnks']) | {os.path.realpath(lnk_path).lower(), os.path.abspath(lnk_path).lower()})
-        with open(excl_path, 'w', encoding='utf-8') as f:
-            json.dump(data, f, indent=2)
+        fd, tmp_excl = tempfile.mkstemp(prefix='.excluded-', suffix='.tmp', dir=excl_dir)
+        os.close(fd)
+        try:
+            with open(tmp_excl, 'w', encoding='utf-8') as f:
+                json.dump(data, f, indent=2)
+            os.replace(tmp_excl, excl_path)
+        finally:
+            if os.path.exists(tmp_excl):
+                try:
+                    os.remove(tmp_excl)
+                except OSError:
+                    pass
 
 
 def resolve_app_info(target):
@@ -171,7 +228,7 @@ def resolve_app_info(target):
     Resolves target app id / desktop path into:
     (app_id, can_uninstall, app_type, display_name, icon_name, desktop_path)
     """
-    clean_target = target.strip()
+    clean_target = _decode_target_arg(target)
     desktop_name = os.path.basename(clean_target)
     if not desktop_name.endswith('.desktop'):
         desktop_name += '.desktop'
@@ -204,9 +261,9 @@ def resolve_app_info(target):
             kf = GLib.KeyFile()
             kf.load_from_file(desktop_path, GLib.KeyFileFlags.NONE)
             if kf.has_group('Desktop Entry'):
-                # Try Arabic name first, then generic Name
+                # Use system locale dynamically, then generic Name
                 try:
-                    display_name = kf.get_locale_string('Desktop Entry', 'Name', 'ar')
+                    display_name = kf.get_locale_string('Desktop Entry', 'Name', None)
                 except Exception:
                     display_name = kf.get_string('Desktop Entry', 'Name')
                 try:
@@ -219,7 +276,8 @@ def resolve_app_info(target):
     # 1. Flatpak Check
     try:
         res = subprocess.run(
-            ['flatpak', 'info', app_id],
+            ['flatpak', 'info', '--', app_id],
+            stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL
         )
@@ -232,7 +290,7 @@ def resolve_app_info(target):
 
     # 2. User local applications Check (~/.local/share/applications)
     user_apps_dir = os.path.expanduser('~/.local/share/applications')
-    if desktop_path and desktop_path.startswith(user_apps_dir):
+    if desktop_path and _is_path_within(desktop_path, user_apps_dir):
         can_uninstall = True
         app_type = 'user_app'
         return app_id, can_uninstall, app_type, display_name, icon_name, desktop_path
@@ -246,7 +304,12 @@ def resolve_app_info(target):
             active_dep = next((d for d in deployments if isinstance(d, dict) and d.get('booted')), deployments[0])
             req_pkgs = set(active_dep.get('requested-packages', [])) | set(active_dep.get('layered-packages', []))
             if desktop_path and req_pkgs:
-                rpm_res = subprocess.run(['rpm', '-qf', '--qf', '%{NAME}\n', desktop_path], capture_output=True, text=True)
+                rpm_res = subprocess.run(
+                    ['rpm', '-qf', '--qf', '%{NAME}\n', desktop_path],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True
+                )
                 if rpm_res.returncode == 0:
                     pkg_names = [line.strip() for line in rpm_res.stdout.splitlines() if line.strip()]
                     if any(pkg in req_pkgs for pkg in pkg_names):
@@ -295,7 +358,9 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         icon_box.set_halign(Gtk.Align.CENTER)
         img = Gtk.Image()
         img.set_pixel_size(72)
-        if Gtk.IconTheme.get_for_display(Gdk.Display.get_default() if 'Gdk' in globals() else Gtk.Widget.get_display(self)).has_icon(icon_name):
+        display = Gdk.Display.get_default() if 'Gdk' in globals() else Gtk.Widget.get_display(self)
+        icon_theme = Gtk.IconTheme.get_for_display(display) if display is not None else None
+        if icon_theme is not None and icon_theme.has_icon(icon_name):
             img.set_from_icon_name(icon_name)
         elif os.path.exists(icon_name):
             img.set_from_file(icon_name)
@@ -402,12 +467,12 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
                 cmd = ['flatpak', 'uninstall', '-y']
                 if self.delete_data_switch and self.delete_data_switch.get_active():
                     cmd.append('--delete-data')
-                cmd.append(app_id)
-                res = subprocess.run(cmd, capture_output=True, text=True)
+                cmd.extend(['--', app_id])
+                res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
                 if res.returncode == 0:
                     success = True
                 else:
-                    error_msg = res.stderr or res.stdout or "فشلت عملية إزالة حزمة Flatpak"
+                    error_msg = res.stderr.strip() or res.stdout.strip() or "فشلت عملية إزالة حزمة Flatpak"
 
             elif app_type == 'user_app':
                 meta = _parse_desktop_metadata(desktop_path)
@@ -425,20 +490,35 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                         )
-                subprocess.run(['update-desktop-database', os.path.expanduser('~/.local/share/applications')], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                subprocess.run(
+                    ['update-desktop-database', os.path.expanduser('~/.local/share/applications')],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                )
                 success = True
 
             elif app_type == 'rpm_ostree_layered':
                 # Find exact package name
-                rpm_res = subprocess.run(['rpm', '-qf', '--qf', '%{NAME}\n', desktop_path], capture_output=True, text=True)
+                rpm_res = subprocess.run(
+                    ['rpm', '-qf', '--qf', '%{NAME}\n', desktop_path],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                )
                 pkg_lines = [line.strip() for line in rpm_res.stdout.splitlines() if line.strip()]
                 if rpm_res.returncode == 0 and pkg_lines:
                     pkg = pkg_lines[0]
-                    res = subprocess.run(['pkexec', 'rpm-ostree', 'uninstall', pkg], capture_output=True, text=True)
+                    res = subprocess.run(
+                        ['pkexec', 'rpm-ostree', 'uninstall', '--', pkg],
+                        stdin=subprocess.DEVNULL,
+                        capture_output=True,
+                        text=True,
+                    )
                     if res.returncode == 0:
                         success = True
                     else:
-                        error_msg = res.stderr or "فشلت عملية إزالة الحزمة عبر rpm-ostree"
+                        error_msg = res.stderr.strip() or res.stdout.strip() or "فشلت عملية إزالة الحزمة عبر rpm-ostree"
                 else:
                     error_msg = "تعذر تحديد الحزمة المسؤولة عن هذا التطبيق"
 

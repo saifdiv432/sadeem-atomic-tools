@@ -37,7 +37,14 @@ fi
 echo "[sadeem-flatpak] Network ready. Installing default Flatpaks..."
 APPS=()
 if [ -f "/usr/share/sadeem/default-flatpaks.json" ] && command -v python3 >/dev/null 2>&1; then
-  APPS=($(python3 -c 'import json; print(" ".join([x["app_id"] for x in json.load(open("/usr/share/sadeem/default-flatpaks.json"))]))' 2>/dev/null || true))
+  mapfile -t APPS < <(python3 -c '
+import json
+with open("/usr/share/sadeem/default-flatpaks.json", "r", encoding="utf-8") as f:
+    for x in json.load(f):
+        app_id = str(x.get("app_id", "")).strip()
+        if app_id:
+            print(app_id)
+' 2>/dev/null || true)
 fi
 if [ ${#APPS[@]} -eq 0 ]; then
   APPS=(
