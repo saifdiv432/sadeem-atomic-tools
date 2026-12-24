@@ -9,6 +9,7 @@ Built with Python 3, GTK 4, and Libadwaita following GNOME Human Interface Guide
 import sys
 import os
 import re
+import shutil
 import subprocess
 import threading
 import urllib.parse
@@ -17,6 +18,288 @@ import gi
 gi.require_version('Gtk', '4.0')
 gi.require_version('Adw', '1')
 from gi.repository import Gtk, Adw, GLib, Gio, Gdk, Pango
+
+
+_DESKTOP_DIR_PREFIXES = (
+    "/usr/share/applications/",
+    "/usr/local/share/applications/",
+)
+
+
+def _normalize_desktop_path(raw_path):
+    """Return a clean absolute container .desktop path under standard apps dirs, or None."""
+    if not raw_path:
+        return None
+    p = str(raw_path).strip()
+    if p.startswith("./"):
+        p = p[1:]
+    if not p.startswith("/") or not p.endswith(".desktop"):
+        return None
+    if any(p.startswith(prefix) for prefix in _DESKTOP_DIR_PREFIXES):
+        return p
+    return None
+
+
+def _parse_desktop_paths_from_rpm_output(stdout):
+    """Extract standard .desktop file paths from `rpm -qlp` stdout."""
+    paths = set()
+    for line in (stdout or "").splitlines():
+        norm = _normalize_desktop_path(line)
+        if norm:
+            paths.add(norm)
+    return paths
+
+
+def _parse_desktop_paths_from_deb_output(stdout):
+    """Extract standard .desktop file paths from `dpkg-deb -c` stdout."""
+    paths = set()
+    for line in (stdout or "").splitlines():
+        line = line.strip()
+        if not line or ".desktop" not in line:
+            continue
+        # dpkg-deb -c format: perms owner/group size date time ./path [-> target]
+        parts = line.split(None, 5)
+        if len(parts) < 6:
+            continue
+        raw_entry = parts[5].split(" -> ", 1)[0].strip()
+        norm = _normalize_desktop_path(raw_entry)
+        if norm:
+            paths.add(norm)
+    return paths
+
+
+def _is_desktop_entry_visible(content):
+    """Return False if [Desktop Entry] marks NoDisplay=true or Hidden=true."""
+    in_entry = False
+    for raw_line in (content or "").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#"):
+            continue
+        if line.startswith("[") and line.endswith("]"):
+            in_entry = (line == "[Desktop Entry]")
+            continue
+        if not in_entry or "=" not in line:
+            continue
+        key, val = line.split("=", 1)
+        k = key.strip().lower()
+        v = val.strip().lower()
+        if k in ("nodisplay", "hidden") and v in ("true", "1", "yes"):
+            return False
+    return True
+
+
+def _list_container_desktop_paths(box_name):
+    """Return set of full .desktop paths currently present inside the container."""
+    cmd = [
+        "distrobox", "enter", "--no-workdir", box_name, "--",
+        "sh", "-c",
+        "find /usr/share/applications /usr/local/share/applications -maxdepth 3 "
+        "\\( -type f -o -type l \\) -name '*.desktop' 2>/dev/null",
+    ]
+    try:
+        res = subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        desks = set()
+        for line in res.stdout.splitlines():
+            norm = _normalize_desktop_path(line)
+            if norm:
+                desks.add(norm)
+        return desks
+    except Exception:
+        return set()
+
+
+def _get_package_desktop_paths(box_name, abs_pkg_path, is_rpm):
+    """Inspect package metadata to list all .desktop files owned by the package."""
+    try:
+        if is_rpm:
+            if shutil.which("rpm"):
+                res = subprocess.run(
+                    ["rpm", "-qlp", "--", abs_pkg_path],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if res.returncode == 0:
+                    return _parse_desktop_paths_from_rpm_output(res.stdout)
+            res = subprocess.run(
+                ["distrobox", "enter", "--no-workdir", box_name, "--", "rpm", "-qlp", "--", abs_pkg_path],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode == 0:
+                return _parse_desktop_paths_from_rpm_output(res.stdout)
+            return set()
+        else:
+            res = subprocess.run(
+                ["distrobox", "enter", "--no-workdir", box_name, "--", "dpkg-deb", "-c", "--", abs_pkg_path],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode == 0:
+                return _parse_desktop_paths_from_deb_output(res.stdout)
+            return set()
+    except Exception:
+        return set()
+
+
+def _filter_visible_container_desktops(box_name, desktop_paths):
+    """Filter out NoDisplay=true / Hidden=true .desktop files inside the container."""
+    visible = []
+    for desk_path in sorted(desktop_paths):
+        try:
+            res = subprocess.run(
+                ["distrobox", "enter", "--no-workdir", box_name, "--", "cat", "--", desk_path],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode == 0:
+                if _is_desktop_entry_visible(res.stdout):
+                    visible.append(desk_path)
+            else:
+                # If unreadable for any reason, still let distrobox-export attempt it
+                visible.append(desk_path)
+        except Exception:
+            visible.append(desk_path)
+    return visible
+
+
+def _find_exported_host_desktop(box_name, container_desktop_path, host_apps_dir, before_files):
+    """Locate the host .desktop file created/updated by distrobox-export for container_desktop_path."""
+    base = os.path.basename(container_desktop_path)
+    direct_candidates = [
+        os.path.join(host_apps_dir, f"{box_name}-{base}"),
+        os.path.join(host_apps_dir, base),
+    ]
+    for cand in direct_candidates:
+        if os.path.isfile(cand):
+            return cand
+    try:
+        after_files = set(os.listdir(host_apps_dir))
+    except OSError:
+        return None
+    new_files = sorted(after_files - before_files)
+    for fname in new_files:
+        if fname.endswith(".desktop") and (fname.endswith(base) or fname.startswith(f"{box_name}-")):
+            return os.path.join(host_apps_dir, fname)
+    for fname in sorted(after_files):
+        if fname.startswith(f"{box_name}-") and fname.endswith(base):
+            return os.path.join(host_apps_dir, fname)
+    return None
+
+
+def _strip_container_export_label(host_desktop_path, box_name):
+    """Strip any '(on <box_name>)' suffix from Name/Name[...] keys as a fallback guard."""
+    if not host_desktop_path or not os.path.isfile(host_desktop_path) or not box_name:
+        return
+    pattern = re.compile(r"\s*\(on\s+" + re.escape(box_name) + r"\)\s*$", re.IGNORECASE)
+    try:
+        with open(host_desktop_path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()
+    except OSError:
+        return
+    changed = False
+    out_lines = []
+    for line in lines:
+        if re.match(r"^Name(?:\[[^\]]+\])?=", line):
+            key, val = line.split("=", 1)
+            newline = "\n" if val.endswith("\n") else ""
+            cleaned = pattern.sub("", val.rstrip("\r\n")).strip()
+            if cleaned and cleaned != val.rstrip("\r\n"):
+                out_lines.append(f"{key}={cleaned}{newline}")
+                changed = True
+                continue
+        out_lines.append(line)
+    if changed:
+        try:
+            with open(host_desktop_path, "w", encoding="utf-8") as f:
+                f.writelines(out_lines)
+        except OSError:
+            pass
+
+
+def _export_container_desktops(box_name, desktop_paths, host_apps_dir=None):
+    """
+    Export container .desktop files by full path via distrobox-export --app
+    with --export-label none (clean app name without '(on sadeem-box)'),
+    verify export results, and refresh host desktop/icon caches.
+    Returns dict: {"exported": [host_paths], "failed": [(container_path, err)]}.
+    """
+    apps_dir = os.path.abspath(host_apps_dir or os.path.expanduser("~/.local/share/applications"))
+    os.makedirs(apps_dir, exist_ok=True)
+    exported = []
+    failed = []
+
+    for desk_path in sorted(desktop_paths):
+        try:
+            before_files = set(os.listdir(apps_dir))
+        except OSError:
+            before_files = set()
+
+        res = subprocess.run(
+            [
+                "distrobox", "enter", "--no-workdir", box_name, "--",
+                "distrobox-export", "--export-label", "none", "--app", desk_path,
+            ],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        host_desktop = _find_exported_host_desktop(box_name, desk_path, apps_dir, before_files)
+        if res.returncode == 0 and host_desktop:
+            _strip_container_export_label(host_desktop, box_name)
+            if host_desktop not in exported:
+                exported.append(host_desktop)
+        elif res.returncode == 0:
+            # distrobox-export succeeded even if filename differs slightly; record container path fallback
+            exported.append(desk_path)
+        else:
+            err_msg = (res.stderr or res.stdout or f"exit {res.returncode}").strip()
+            failed.append((desk_path, err_msg))
+
+    if exported:
+        updater = shutil.which("update-desktop-database")
+        if updater:
+            try:
+                subprocess.run(
+                    [updater, apps_dir],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10,
+                    check=False,
+                )
+            except Exception:
+                pass
+        icon_cache = shutil.which("gtk-update-icon-cache")
+        user_hicolor = os.path.expanduser("~/.local/share/icons/hicolor")
+        if icon_cache and os.path.isdir(user_hicolor):
+            try:
+                subprocess.run(
+                    [icon_cache, "-f", "-t", user_hicolor],
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=10,
+                    check=False,
+                )
+            except Exception:
+                pass
+
+    return {"exported": exported, "failed": failed}
 
 
 def _resolve_pkg_arg(arg):
@@ -64,6 +347,7 @@ TRANSLATIONS = {
         "btn_install": "Install",
         "btn_cancel": "Cancel",
         "btn_close": "Close",
+        "btn_launch": "Open App",
         "pkg_type_rpm": "RPM Package (Fedora Sandbox)",
         "pkg_type_deb": "Debian / Ubuntu Package (.deb)",
         "pkg_type_unknown": "Unknown Package Format",
@@ -72,6 +356,8 @@ TRANSLATIONS = {
         "status_installing": "Installing package and resolving dependencies...",
         "status_exporting": "Adding application to desktop menu...",
         "status_success": "Installation completed successfully! Added to apps menu.",
+        "status_success_cli": "Installation completed! This is a command-line or library package (no menu shortcut).",
+        "status_export_failed": "Package installed, but adding its menu shortcut failed: {error}",
         "status_error": "Installation failed: {error}",
         "err_no_file": "No package file provided or file does not exist.",
         "err_unsupported": "Unsupported file type. Only .rpm and .deb files are supported.",
@@ -81,6 +367,7 @@ TRANSLATIONS = {
         "btn_install": "تثبيت",
         "btn_cancel": "إلغاء",
         "btn_close": "إغلاق",
+        "btn_launch": "فتح التطبيق",
         "pkg_type_rpm": "حزمة RPM (حاوية فيدورا)",
         "pkg_type_deb": "حزمة دبيان / أوبونتو (.deb)",
         "pkg_type_unknown": "صيغة حزمة غير معروفة",
@@ -89,6 +376,8 @@ TRANSLATIONS = {
         "status_installing": "جارٍ تثبيت الحزمة واستيفاء الاعتماديات...",
         "status_exporting": "جارٍ إضافة التطبيق إلى قائمة البرامج...",
         "status_success": "تم التثبيت بنجاح! تم إضافة التطبيق إلى قائمة البرامج.",
+        "status_success_cli": "تم التثبيت بنجاح! هذه حزمة سطر أوامر أو مكتبة بدون أيقونة في القائمة.",
+        "status_export_failed": "تم تثبيت الحزمة، لكن تعذّر إضافة اختصارها إلى القائمة: {error}",
         "status_error": "فشل التثبيت: {error}",
         "err_no_file": "لم يتم تحديد ملف حزمة أو أن الملف غير موجود.",
         "err_unsupported": "صيغة غير مدعومة. يدعم المثبت ملفات .rpm و .deb فقط.",
@@ -98,6 +387,7 @@ TRANSLATIONS = {
         "btn_install": "Installer",
         "btn_cancel": "Annuler",
         "btn_close": "Fermer",
+        "btn_launch": "Ouvrir l'application",
         "pkg_type_rpm": "Paquet RPM (Sandbox Fedora)",
         "pkg_type_deb": "Paquet Debian / Ubuntu (.deb)",
         "pkg_type_unknown": "Format de paquet inconnu",
@@ -106,6 +396,8 @@ TRANSLATIONS = {
         "status_installing": "Installation du paquet et résolution des dépendances...",
         "status_exporting": "Ajout de l'application au menu...",
         "status_success": "Installation réussie ! Application ajoutée au menu.",
+        "status_success_cli": "Installation réussie ! Paquet en ligne de commande ou bibliothèque (sans icône de menu).",
+        "status_export_failed": "Paquet installé, mais l'ajout au menu a échoué : {error}",
         "status_error": "Échec de l'installation : {error}",
         "err_no_file": "Aucun fichier de paquet fourni ou fichier introuvable.",
         "err_unsupported": "Type de fichier non supporté. Seuls .rpm et .deb sont supportés.",
@@ -115,6 +407,7 @@ TRANSLATIONS = {
         "btn_install": "Instalar",
         "btn_cancel": "Cancelar",
         "btn_close": "Cerrar",
+        "btn_launch": "Abrir aplicación",
         "pkg_type_rpm": "Paquete RPM (Sandbox Fedora)",
         "pkg_type_deb": "Paquete Debian / Ubuntu (.deb)",
         "pkg_type_unknown": "Formato de paquete desconocido",
@@ -123,6 +416,8 @@ TRANSLATIONS = {
         "status_installing": "Instalando el paquete y resolviendo dependencias...",
         "status_exporting": "Añadiendo la aplicación al menú de aplicaciones...",
         "status_success": "¡Instalación completada con éxito! Añadida al menú.",
+        "status_success_cli": "¡Instalación completada! Es un paquete de línea de comandos o biblioteca (sin icono en el menú).",
+        "status_export_failed": "Paquete instalado, pero falló al añadir el acceso al menú: {error}",
         "status_error": "Error de instalación: {error}",
         "err_no_file": "No se proporcionó ningún archivo o el archivo no existe.",
         "err_unsupported": "Tipo de archivo no compatible. Solo se admiten .rpm y .deb.",
@@ -132,6 +427,7 @@ TRANSLATIONS = {
         "btn_install": "Installieren",
         "btn_cancel": "Abbrechen",
         "btn_close": "Schließen",
+        "btn_launch": "App öffnen",
         "pkg_type_rpm": "RPM-Paket (Fedora-Sandbox)",
         "pkg_type_deb": "Debian- / Ubuntu-Paket (.deb)",
         "pkg_type_unknown": "Unbekanntes Paketformat",
@@ -140,6 +436,8 @@ TRANSLATIONS = {
         "status_installing": "Paket wird installiert und Abhängigkeiten aufgelöst...",
         "status_exporting": "Anwendung wird zum Startmenü hinzugefügt...",
         "status_success": "Installation erfolgreich! Zum Anwendungsmenü hinzugefügt.",
+        "status_success_cli": "Installation abgeschlossen! Dies ist ein Kommandozeilen- oder Bibliothekspaket (ohne Menüeintrag).",
+        "status_export_failed": "Paket installiert, aber Menüeintrag konnte nicht erstellt werden: {error}",
         "status_error": "Installation fehlgeschlagen: {error}",
         "err_no_file": "Keine Paketdatei angegeben oder Datei existiert nicht.",
         "err_unsupported": "Nicht unterstützter Dateityp. Nur .rpm und .deb werden unterstützt.",
@@ -149,6 +447,7 @@ TRANSLATIONS = {
         "btn_install": "Yükle",
         "btn_cancel": "İptal",
         "btn_close": "Kapat",
+        "btn_launch": "Uygulamayı Aç",
         "pkg_type_rpm": "RPM Paketi (Fedora Korumalı Alanı)",
         "pkg_type_deb": "Debian / Ubuntu Paketi (.deb)",
         "pkg_type_unknown": "Bilinmeyen Paket Biçimi",
@@ -157,6 +456,8 @@ TRANSLATIONS = {
         "status_installing": "Paket yükleniyor ve bağımlılıklar çözülüyor...",
         "status_exporting": "Uygulama menüye ekleniyor...",
         "status_success": "Yükleme tamamlandı! Uygulamalar menüsüne eklendi.",
+        "status_success_cli": "Yükleme tamamlandı! Bu bir komut satırı veya kitaplık paketidir (menü kısayolu yok).",
+        "status_export_failed": "Paket yüklendi, ancak menü kısayolu eklenemedi: {error}",
         "status_error": "Yükleme başarısız: {error}",
         "err_no_file": "Paket dosyası sağlanmadı veya dosya mevcut değil.",
         "err_unsupported": "Desteklenmeyen dosya türü. Yalnızca .rpm ve .deb desteklenir.",
@@ -166,6 +467,7 @@ TRANSLATIONS = {
         "btn_install": "Установить",
         "btn_cancel": "Отмена",
         "btn_close": "Закрыть",
+        "btn_launch": "Открыть приложение",
         "pkg_type_rpm": "Пакет RPM (Песочница Fedora)",
         "pkg_type_deb": "Пакет Debian / Ubuntu (.deb)",
         "pkg_type_unknown": "Неизвестный формат пакета",
@@ -174,6 +476,8 @@ TRANSLATIONS = {
         "status_installing": "Установка пакета и разрешение зависимостей...",
         "status_exporting": "Добавление приложения в меню...",
         "status_success": "Установка успешно завершена! Добавлено в меню приложений.",
+        "status_success_cli": "Установка завершена! Это консольный пакет или библиотека (без ярлыка в меню).",
+        "status_export_failed": "Пакет установлен, но не удалось добавить ярлык в меню: {error}",
         "status_error": "Сбой установки: {error}",
         "err_no_file": "Файл пакета не указан или не существует.",
         "err_unsupported": "Неподдерживаемый тип файла. Поддерживаются только .rpm и .deb.",
@@ -183,6 +487,7 @@ TRANSLATIONS = {
         "btn_install": "Instalar",
         "btn_cancel": "Cancelar",
         "btn_close": "Fechar",
+        "btn_launch": "Abrir aplicação",
         "pkg_type_rpm": "Pacote RPM (Sandbox Fedora)",
         "pkg_type_deb": "Pacote Debian / Ubuntu (.deb)",
         "pkg_type_unknown": "Formato de pacote desconhecido",
@@ -191,6 +496,8 @@ TRANSLATIONS = {
         "status_installing": "A instalar pacote e a resolver dependências...",
         "status_exporting": "A adicionar a aplicação ao menu...",
         "status_success": "Instalação concluída com sucesso! Adicionado ao menu.",
+        "status_success_cli": "Instalação concluída! É um pacote de linha de comandos ou biblioteca (sem ícone no menu).",
+        "status_export_failed": "Pacote instalado, mas falhou ao adicionar ao menu: {error}",
         "status_error": "Falha na instalação: {error}",
         "err_no_file": "Nenhum ficheiro fornecido ou ficheiro inexistente.",
         "err_unsupported": "Tipo de ficheiro não suportado. Apenas .rpm e .deb são suportados.",
@@ -200,6 +507,7 @@ TRANSLATIONS = {
         "btn_install": "Installa",
         "btn_cancel": "Annulla",
         "btn_close": "Chiudi",
+        "btn_launch": "Apri applicazione",
         "pkg_type_rpm": "Pacchetto RPM (Sandbox Fedora)",
         "pkg_type_deb": "Pacchetto Debian / Ubuntu (.deb)",
         "pkg_type_unknown": "Formato pacchetto sconosciuto",
@@ -208,6 +516,8 @@ TRANSLATIONS = {
         "status_installing": "Installazione del pacchetto e risoluzione delle dipendenze...",
         "status_exporting": "Aggiunta dell'applicazione al menu...",
         "status_success": "Installazione completata! Aggiunta al menu delle app.",
+        "status_success_cli": "Installazione completata! Pacchetto a riga di comando o libreria (nessuna icona nel menu).",
+        "status_export_failed": "Pacchetto installato, ma aggiunta al menu non riuscita: {error}",
         "status_error": "Installazione non riuscita: {error}",
         "err_no_file": "Nessun file fornito o file inesistente.",
         "err_unsupported": "Tipo di file non supportato. Sono supportati solo .rpm e .deb.",
@@ -217,6 +527,7 @@ TRANSLATIONS = {
         "btn_install": "安装",
         "btn_cancel": "取消",
         "btn_close": "关闭",
+        "btn_launch": "打开应用",
         "pkg_type_rpm": "RPM 软件包 (Fedora 沙箱)",
         "pkg_type_deb": "Debian / Ubuntu 软件包 (.deb)",
         "pkg_type_unknown": "未知的软件包格式",
@@ -225,6 +536,8 @@ TRANSLATIONS = {
         "status_installing": "正在安装软件包并解决依赖项...",
         "status_exporting": "正在将应用程序添加到桌面菜单...",
         "status_success": "安装成功！已添加到应用程序菜单。",
+        "status_success_cli": "安装完成！这是一个命令行或库软件包（无菜单快捷方式）。",
+        "status_export_failed": "软件包已安装，但添加到菜单失败：{error}",
         "status_error": "安装失败：{error}",
         "err_no_file": "未提供软件包文件或文件不存在。",
         "err_unsupported": "不支持的文件类型。仅支持 .rpm 和 .deb 文件。",
@@ -256,6 +569,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
 
         self.pkg_path = _resolve_pkg_arg(pkg_path)
         self._is_installing = False
+        self._exported_desktops = []
         self.connect("close-request", self._on_close_request)
 
         key_ctrl = Gtk.EventControllerKey()
@@ -353,6 +667,13 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         self.install_btn.add_css_class("suggested-action")
         self.install_btn.connect("clicked", self.on_install_clicked)
         btn_box.append(self.install_btn)
+
+        self.launch_btn = Gtk.Button(label=_t("btn_launch"))
+        self.launch_btn.set_size_request(130, 36)
+        self.launch_btn.add_css_class("suggested-action")
+        self.launch_btn.set_visible(False)
+        self.launch_btn.connect("clicked", self._on_launch_clicked)
+        btn_box.append(self.launch_btn)
         main_box.append(btn_box)
 
         self.inspect_package()
@@ -404,11 +725,13 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         if self._is_installing:
             return False
         self.pkg_path = _resolve_pkg_arg(pkg_path)
+        self._exported_desktops = []
         self.status_label.remove_css_class("status-error")
         self.status_label.remove_css_class("status-success")
         self.status_label.set_text(_t("status_ready"))
         self.install_btn.set_visible(True)
         self.install_btn.set_sensitive(True)
+        self.launch_btn.set_visible(False)
         self.cancel_btn.remove_css_class("suggested-action")
         self.cancel_btn.set_label(_t("btn_cancel"))
         self.cancel_btn.set_sensitive(True)
@@ -461,10 +784,40 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
     def _update_status(self, text):
         self.status_label.set_text(text)
 
-    def _on_finished(self, success, message):
+    def _on_launch_clicked(self, _btn):
+        """Launch the first exported host .desktop entry and close the installer."""
+        for dpath in self._exported_desktops:
+            if not dpath or not os.path.isfile(dpath):
+                continue
+            try:
+                app_info = Gio.DesktopAppInfo.new_from_filename(dpath)
+                if app_info:
+                    app_info.launch([], None)
+                    self.close()
+                    return
+            except Exception:
+                pass
+            gtk_launch = shutil.which("gtk-launch")
+            if gtk_launch:
+                try:
+                    subprocess.Popen(
+                        [gtk_launch, os.path.basename(dpath)],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        start_new_session=True,
+                    )
+                    self.close()
+                    return
+                except Exception:
+                    pass
+        self.close()
+
+    def _on_finished(self, success, message, exported_desktops=None):
         self._is_installing = False
         self.spinner.stop()
         self.spinner.set_visible(False)
+        self._exported_desktops = [p for p in (exported_desktops or []) if isinstance(p, str) and os.path.isfile(p)]
 
         if success:
             self.status_label.set_text(message)
@@ -472,12 +825,18 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             self.install_btn.set_visible(False)
             self.cancel_btn.set_label(_t("btn_close"))
             self.cancel_btn.set_sensitive(True)
-            self.cancel_btn.add_css_class("suggested-action")
-            self.toast_overlay.add_toast(Adw.Toast.new(_t("status_success")))
+            if self._exported_desktops:
+                self.cancel_btn.remove_css_class("suggested-action")
+                self.launch_btn.set_visible(True)
+            else:
+                self.launch_btn.set_visible(False)
+                self.cancel_btn.add_css_class("suggested-action")
+            self.toast_overlay.add_toast(Adw.Toast.new(message))
         else:
             err_str = _t("status_error").format(error=message)
             self.status_label.set_text(err_str)
             self.status_label.add_css_class("status-error")
+            self.launch_btn.set_visible(False)
             self.install_btn.set_sensitive(True)
             self.cancel_btn.set_sensitive(True)
 
@@ -516,21 +875,9 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             GLib.idle_add(self._on_finished, False, str(e))
             return
 
-        # 2. Get desktop files inside container before installation
-        def get_container_desktops():
-            cmd = ["distrobox", "enter", box_name, "--", "bash", "-c", "find /usr/share/applications /usr/local/share/applications -name '*.desktop' 2>/dev/null"]
-            try:
-                res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
-                desks = set()
-                for line in res.stdout.splitlines():
-                    line = line.strip()
-                    if line.endswith(".desktop"):
-                        desks.add(os.path.basename(line))
-                return desks
-            except Exception:
-                return set()
-
-        pre_desktops = get_container_desktops()
+        # 2. Snapshot full .desktop paths inside container + inspect package metadata
+        pre_desktops = _list_container_desktop_paths(box_name)
+        pkg_desktops = _get_package_desktop_paths(box_name, abs_pkg_path, is_rpm)
 
         # 3. Run installation command
         GLib.idle_add(self._update_status, _t("status_installing"))
@@ -559,19 +906,12 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             GLib.idle_add(self._on_finished, False, str(e))
             return
 
-        # 4. Check for newly installed desktop files & export them
+        # 4. Identify visible desktop entries (new OR owned by package on reinstall) & export by full path
         GLib.idle_add(self._update_status, _t("status_exporting"))
-        post_desktops = get_container_desktops()
-        new_desktops = post_desktops - pre_desktops
-
-        for desk in new_desktops:
-            subprocess.run(
-                ["distrobox", "enter", box_name, "--", "distrobox-export", "--app", desk],
-                stdin=subprocess.DEVNULL,
-                capture_output=True,
-                text=True,
-                check=False
-            )
+        post_desktops = _list_container_desktop_paths(box_name)
+        candidate_desktops = (post_desktops - pre_desktops) | (pkg_desktops & post_desktops)
+        visible_desktops = _filter_visible_container_desktops(box_name, candidate_desktops)
+        export_result = _export_container_desktops(box_name, visible_desktops)
 
         # 5. Clean up package manager cache
         try:
@@ -594,7 +934,15 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         except Exception:
             pass
 
-        GLib.idle_add(self._on_finished, True, _t("status_success"))
+        if visible_desktops and not export_result["exported"] and export_result["failed"]:
+            first_err = export_result["failed"][0][1]
+            GLib.idle_add(self._on_finished, False, _t("status_export_failed").format(error=first_err))
+            return
+
+        if export_result["exported"]:
+            GLib.idle_add(self._on_finished, True, _t("status_success"), export_result["exported"])
+        else:
+            GLib.idle_add(self._on_finished, True, _t("status_success_cli"), [])
 
 
 class SadeemPkgInstallerApp(Adw.Application):

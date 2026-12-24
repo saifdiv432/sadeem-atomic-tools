@@ -2,6 +2,9 @@
 set -e
 DESKTOP_FILE="$HOME/.local/share/applications/sadeem-box.desktop"
 
+# Ensure standard AppImage integration directory exists for Gear Lever
+mkdir -p "$HOME/Applications" 2>/dev/null || true
+
 init_firefox_native_messaging() {
     local HOST_NM_BIN="/usr/bin/misterdownloadmanager-nmhost"
     local XPI_SRC="/usr/lib64/firefox/browser/extensions/integration@misterdownloadmanager.com.xpi"

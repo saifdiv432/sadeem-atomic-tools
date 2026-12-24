@@ -1497,5 +1497,239 @@ class TestPhase2AuditAtomicToolsFixes(unittest.TestCase):
             self.assertEqual((res.stdout + res.stderr).strip(), "")
 
 
+class TestPhase3InstallerAndWindowsExperience(unittest.TestCase):
+    """Regression tests for RPM/DEB export fixes and out-of-the-box Windows gaming/portable support."""
+
+    def _load_script_module(self, name, rel_path):
+        full_path = os.path.join(REPO_ROOT, rel_path)
+        spec = importlib.util.spec_from_loader(
+            name,
+            importlib.machinery.SourceFileLoader(name, full_path),
+        )
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_pkg_installer_full_path_export_parsing_visibility_and_i18n(self):
+        pkg_mod = self._load_script_module("sadeem_pkg_p3", "usr/bin/sadeem-pkg-installer")
+
+        # 10-language translation key parity
+        base_keys = set(pkg_mod.TRANSLATIONS["en"].keys())
+        self.assertEqual(
+            set(pkg_mod.TRANSLATIONS.keys()),
+            {"en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh"},
+        )
+        for lc, mapping in pkg_mod.TRANSLATIONS.items():
+            self.assertEqual(set(mapping.keys()), base_keys, f"Missing pkg-installer keys in {lc}")
+
+        # RPM & DEB .desktop metadata parsing
+        rpm_out = (
+            "/opt/OpenCode/ai.opencode\n"
+            "/usr/share/applications/ai.opencode.desktop.desktop\n"
+            "/usr/share/applications/opencode-desktop.desktop\n"
+            "/usr/share/doc/opencode/readme.desktop\n"
+        )
+        self.assertEqual(
+            pkg_mod._parse_desktop_paths_from_rpm_output(rpm_out),
+            {
+                "/usr/share/applications/ai.opencode.desktop.desktop",
+                "/usr/share/applications/opencode-desktop.desktop",
+            },
+        )
+
+        deb_out = (
+            "drwxr-xr-x root/root 0 2026-12-09 07:51 ./usr/share/applications/\n"
+            "-rw-r--r-- root/root 320 2026-12-09 07:51 ./usr/share/applications/freebuff.desktop\n"
+            "-rw-r--r-- root/root 100 2026-12-09 07:51 ./opt/freebuff/helper.desktop\n"
+        )
+        self.assertEqual(
+            pkg_mod._parse_desktop_paths_from_deb_output(deb_out),
+            {"/usr/share/applications/freebuff.desktop"},
+        )
+
+        # Visibility filter
+        self.assertTrue(pkg_mod._is_desktop_entry_visible("[Desktop Entry]\nName=OpenCode\nExec=/opt/OpenCode/ai.opencode\n"))
+        self.assertFalse(pkg_mod._is_desktop_entry_visible("[Desktop Entry]\nName=Hidden\nNoDisplay=true\n"))
+        self.assertFalse(pkg_mod._is_desktop_entry_visible("[Desktop Entry]\nName=Hidden2\nHidden=true\n"))
+
+        # _export_container_desktops passes FULL path to distrobox-export --app & verifies file
+        with tempfile.TemporaryDirectory() as tmp_apps:
+            seen_cmds = []
+
+            def fake_run(cmd, **_kw):
+                seen_cmds.append(list(cmd))
+                if "distrobox-export" in cmd:
+                    exported_path = os.path.join(tmp_apps, "sadeem-box-ai.opencode.desktop.desktop")
+                    with open(exported_path, "w", encoding="utf-8") as f:
+                        f.write("[Desktop Entry]\nName=OpenCode (on sadeem-box)\nExec=distrobox-enter sadeem-box\n")
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            with mock.patch.object(pkg_mod.subprocess, "run", side_effect=fake_run):
+                res = pkg_mod._export_container_desktops(
+                    "sadeem-box",
+                    ["/usr/share/applications/ai.opencode.desktop.desktop"],
+                    host_apps_dir=tmp_apps,
+                )
+
+            export_cmds = [c for c in seen_cmds if "distrobox-export" in c]
+            self.assertEqual(len(export_cmds), 1)
+            self.assertEqual(
+                export_cmds[0][-4:],
+                ["--export-label", "none", "--app", "/usr/share/applications/ai.opencode.desktop.desktop"],
+            )
+            exported_file = os.path.join(tmp_apps, "sadeem-box-ai.opencode.desktop.desktop")
+            self.assertEqual(res["exported"], [exported_file])
+            self.assertEqual(res["failed"], [])
+            with open(exported_file, "r", encoding="utf-8") as f:
+                self.assertIn("Name=OpenCode\n", f.read())
+
+    def test_shortcut_sync_safe_z_drive_working_dir_and_portable_pinning(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_home = os.path.join(tmp, "home")
+            game_dir = os.path.join(fake_home, "Games", "GTA San Andreas [DODI Repack]")
+            ssh_dir = os.path.join(fake_home, ".ssh")
+            os.makedirs(game_dir, exist_ok=True)
+            os.makedirs(ssh_dir, exist_ok=True)
+
+            gta_exe = os.path.join(game_dir, "gta_sa.exe")
+            evil_ssh_exe = os.path.join(ssh_dir, "bad.exe")
+            for p in (gta_exe, evil_ssh_exe):
+                with open(p, "wb") as f:
+                    f.write(b"MZ" + b"\x00" * 64)
+
+            # Safe Z:\ path inside home succeeds; system & .ssh paths rejected
+            z_gta = "Z:" + gta_exe.replace("/", "\\")
+            z_ssh = "Z:" + evil_ssh_exe.replace("/", "\\")
+            self.assertEqual(
+                shortcut_sync.resolve_safe_external_windows_path(z_gta, home_dir=fake_home),
+                os.path.realpath(gta_exe),
+            )
+            self.assertIsNone(shortcut_sync.resolve_safe_external_windows_path("Z:\\usr\\bin\\id", home_dir=fake_home))
+            self.assertIsNone(shortcut_sync.resolve_safe_external_windows_path(z_ssh, home_dir=fake_home))
+
+            # Friendly display name inference for portable games
+            self.assertEqual(shortcut_sync.infer_friendly_exe_name(gta_exe), "GTA San Andreas")
+
+            # Portable pinning creates managed .desktop with Path= working dir and Game; category
+            bottle = os.path.join(tmp, "bottle")
+            os.makedirs(os.path.join(bottle, "drive_c"), exist_ok=True)
+            apps_dir = os.path.join(tmp, "apps")
+            icons_dir = os.path.join(tmp, "icons")
+            pinned_file = os.path.join(tmp, "pinned.json")
+            excl_file = os.path.join(tmp, "excluded.json")
+
+            entry = shortcut_sync.pin_portable_executable(
+                target_exe=gta_exe,
+                bottle_dir=bottle,
+                applications_dir=apps_dir,
+                icons_dir=icons_dir,
+                pinned_file=pinned_file,
+                excluded_file=excl_file,
+                run_update_db=False,
+            )
+            self.assertIsNotNone(entry)
+            self.assertEqual(entry["name"], "GTA San Andreas")
+            self.assertEqual(entry["category"], "Game;")
+            self.assertTrue(shortcut_sync.is_target_in_menu(gta_exe, applications_dir=apps_dir))
+
+            with open(entry["desktop_path"], "r", encoding="utf-8") as f:
+                desk_txt = f.read()
+            self.assertIn(f"Path={game_dir}", desk_txt)
+            self.assertIn("X-Sadeem-Windows-Portable=true", desk_txt)
+
+            # Uninstaller exclusion removes pinned entry cleanly on next sync
+            shortcut_sync.add_excluded_shortcut(target_exe=gta_exe, excluded_file=excl_file)
+            res_after = shortcut_sync.sync_bottle_shortcuts(
+                bottle_dir=bottle,
+                applications_dir=apps_dir,
+                icons_dir=icons_dir,
+                run_update_db=False,
+                excluded_file=excl_file,
+                pinned_file=pinned_file,
+            )
+            self.assertEqual(len(res_after["active"]), 0)
+            self.assertFalse(os.path.exists(entry["desktop_path"]))
+
+            # Fallback unlinked installer discovery skips uninstallers/redists and picks primary exe
+            app_root = os.path.join(bottle, "drive_c", "Program Files (x86)", "Classic Racer")
+            os.makedirs(app_root, exist_ok=True)
+            with open(os.path.join(app_root, "unins000.exe"), "wb") as f:
+                f.write(b"MZ" + b"\x00" * 50000)
+            with open(os.path.join(app_root, "vcredist_x64.exe"), "wb") as f:
+                f.write(b"MZ" + b"\x00" * 90000)
+            racer_exe = os.path.join(app_root, "ClassicRacer.exe")
+            with open(racer_exe, "wb") as f:
+                f.write(b"MZ" + b"\x00" * 40000)
+            self.assertEqual(shortcut_sync.discover_primary_exe_in_dir(app_root), racer_exe)
+
+    def test_exe_handler_cwd_bottle_optimization_and_installer_detection(self):
+        handler = _load_handler_module()
+
+        self.assertTrue(handler._looks_like_installer("/home/u/Downloads/setup.exe"))
+        self.assertTrue(handler._looks_like_installer("/home/u/Downloads/vcredist_x64.exe"))
+        self.assertTrue(handler._looks_like_installer("/home/u/Downloads/app.msi"))
+        self.assertFalse(handler._looks_like_installer("/home/u/Games/GTA/gta_sa.exe"))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            game_dir = os.path.join(tmp, "GTA")
+            os.makedirs(game_dir, exist_ok=True)
+            exe = os.path.join(game_dir, "gta_sa.exe")
+            with open(exe, "wb") as f:
+                f.write(b"MZ")
+
+            # launch_installed_silent sets cwd to executable's directory
+            proc = mock.MagicMock()
+            proc.poll.return_value = None
+            with mock.patch.object(handler, "is_bottles_installed", return_value=True), \
+                 mock.patch.object(handler, "is_bottle_present", return_value=True), \
+                 mock.patch.object(handler.time, "sleep"), \
+                 mock.patch.object(handler.subprocess, "Popen", return_value=proc) as mock_popen:
+                rc = handler.launch_installed_silent(exe)
+            self.assertEqual(rc, 0)
+            self.assertEqual(mock_popen.call_args.kwargs.get("cwd"), game_dir)
+
+            # ensure_bottle_optimized enables DXVK/VKD3D with exact comma-separated --params & marks tuned
+            bottle_dir = os.path.join(tmp, "Sadeem-Windows")
+            os.makedirs(bottle_dir, exist_ok=True)
+            with open(os.path.join(bottle_dir, "bottle.yml"), "w", encoding="utf-8") as f:
+                f.write(
+                    "DXVK: dxvk-3.1.1\n"
+                    "VKD3D: vkd3d-proton-3.1\n"
+                    "Parameters:\n"
+                    "    dxvk: false\n"
+                    "    vkd3d: false\n"
+                )
+            marker = os.path.join(tmp, "bottle-tuned.json")
+            seen = []
+
+            def fake_run(cmd, **_kw):
+                seen.append(list(cmd))
+                return subprocess.CompletedProcess(cmd, 0, stdout="", stderr="")
+
+            with mock.patch.object(handler, "_has_vulkan_support", return_value=True), \
+                 mock.patch.object(handler.subprocess, "run", side_effect=fake_run):
+                ok1 = handler.ensure_bottle_optimized("Sadeem-Windows", bottle_dir, marker_path=marker)
+                ok2 = handler.ensure_bottle_optimized("Sadeem-Windows", bottle_dir, marker_path=marker)
+
+            self.assertTrue(ok1)
+            self.assertFalse(ok2)  # Idempotent via marker
+            self.assertEqual(len(seen), 1)
+            self.assertIn("dxvk:true,vkd3d:true,sync:fsync,discrete_gpu:true", seen[0])
+            self.assertIn("--dxvk", seen[0])
+            self.assertIn("dxvk-3.1.1", seen[0])
+            self.assertIn("--vkd3d", seen[0])
+            self.assertIn("vkd3d-proton-3.1", seen[0])
+
+            # Missing Bottles shows 1-click Install Windows Engine button
+            WinCls = handler.create_runner_window_class()
+            win = WinCls(app=None, target_path=exe)
+            try:
+                with mock.patch.object(handler, "is_bottles_installed", return_value=False):
+                    win._start_workflow()
+                self.assertTrue(win.btn_install_bottles.get_visible())
+            finally:
+                win.destroy()
+
+
 if __name__ == "__main__":
     unittest.main()

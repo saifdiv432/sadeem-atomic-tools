@@ -8,7 +8,9 @@ Built with Python 3, GTK 4, and Libadwaita following GNOME Human Interface Guide
 """
 
 import fcntl
+import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -18,14 +20,14 @@ import threading
 import time
 import urllib.parse
 
-for _sync_dir in (
+for _sync_dir in reversed((
     os.path.abspath(
         os.path.join(
             os.path.dirname(os.path.realpath(__file__)), "..", "share", "sadeem-windows"
         )
     ),
     "/usr/share/sadeem-windows",
-):
+)):
     if os.path.isdir(_sync_dir) and _sync_dir not in sys.path:
         sys.path.insert(0, _sync_dir)
 
@@ -35,6 +37,15 @@ BOTTLE_NAME = "Sadeem-Windows"
 BOTTLE_DIR = os.path.expanduser(
     f"~/.var/app/com.usebottles.bottles/data/bottles/bottles/{BOTTLE_NAME}"
 )
+BOTTLES_DATA_ROOT = os.path.expanduser("~/.var/app/com.usebottles.bottles/data/bottles")
+BOTTLE_TUNED_MARKER = os.path.expanduser("~/.local/share/sadeem-windows/bottle-tuned-v1.json")
+
+INSTALLER_NAME_RE = re.compile(
+    r"(?:^|[^a-z0-9])(?:setup|install|installer|unins\d*|uninstall|redist|vcredist|"
+    r"vc_redist|dxsetup|directx|dotnet|ndp\d+|update|updater|patch|msiexec|autorun|"
+    r"physx|openal|repack)(?:$|[^a-z0-9])",
+    re.IGNORECASE,
+)
 
 TRANSLATIONS = {
     "en": {
@@ -42,18 +53,23 @@ TRANSLATIONS = {
         "preparing_title": "Preparing Windows Compatibility Environment",
         "preparing_desc": "This one-time setup prepares the Sadeem environment to run Windows apps and games automatically with optimal performance...",
         "creating_bottle": "Setting up Windows compatibility container (Sadeem-Windows)...",
+        "optimizing_bottle": "Enabling DirectX & gaming acceleration (DXVK / VKD3D)...",
+        "installing_bottles": "Installing Windows compatibility engine (Bottles)...",
         "launching_app": "Launching application via Sadeem environment...",
         "btn_cancel": "Cancel",
         "btn_close": "Close",
         "btn_open_bottles": "Open Bottles",
         "btn_open_welcome": "Open Sadeem Welcome",
+        "btn_install_bottles": "Install Windows Engine & Run",
         "btn_details": "Log Details",
         "err_no_file_title": "No File Specified",
         "err_no_file_desc": "Please double-click a Windows executable (.exe or .msi) to launch it.",
         "err_file_not_found_title": "File Not Found",
         "err_file_not_found_desc": "Could not find the specified file:\n{path}",
-        "err_bottles_missing_title": "Compatibility Engine Installing",
-        "err_bottles_missing_desc": "Bottles is currently being installed or set up in the background as part of Sadeem's essential apps. Please wait a moment for setup to finish, or check progress in Sadeem Welcome.",
+        "err_bottles_missing_title": "Windows Compatibility Engine Required",
+        "err_bottles_missing_desc": "The optional Windows compatibility engine (Bottles) is not installed yet. Click below to install it automatically and launch this file right away.",
+        "err_install_bottles_failed_title": "Could Not Install Windows Engine",
+        "err_install_bottles_failed_desc": "Automatic installation of Bottles failed. Check your internet connection or install it from Sadeem Welcome.",
         "err_create_failed_title": "Failed to Prepare Environment",
         "err_create_failed_desc": "Could not create the Sadeem-Windows compatibility container in Bottles.",
         "err_launch_failed_title": "Unable to Launch Executable",
@@ -66,18 +82,23 @@ TRANSLATIONS = {
         "preparing_title": "تجهيز بيئة تشغيل برامج ويندوز",
         "preparing_desc": "تحدث هذه الخطوة لمرة واحدة فقط لتهيئة بيئة سديم لتشغيل برامج وألعاب ويندوز تلقائياً وبأفضل أداء...",
         "creating_bottle": "جارٍ إنشاء وتهيئة بيئة التشغيل المخصصة (Sadeem-Windows)...",
+        "optimizing_bottle": "جارٍ تفعيل تسريع الرسوميات والألعاب (DXVK / VKD3D)...",
+        "installing_bottles": "جارٍ تثبيت محرك تشغيل برامج ويندوز (Bottles)...",
         "launching_app": "جارٍ تشغيل التطبيق عبر بيئة سديم...",
         "btn_cancel": "إلغاء",
         "btn_close": "إغلاق",
         "btn_open_bottles": "فتح القوارير (Bottles)",
         "btn_open_welcome": "فتح ترحيب سديم",
+        "btn_install_bottles": "تثبيت محرك ويندوز وتشغيل الملف",
         "btn_details": "تفاصيل السجل",
         "err_no_file_title": "لم يتم تحديد ملف",
         "err_no_file_desc": "الرجاء النقر المزدوج على ملف ويندوز (.exe أو .msi) لتشغيله.",
         "err_file_not_found_title": "الملف غير موجود",
         "err_file_not_found_desc": "تعذّر العثور على الملف المحدد:\n{path}",
-        "err_bottles_missing_title": "بيئة التشغيل قيد التثبيت",
-        "err_bottles_missing_desc": "تطبيق Bottles قيد التثبيت أو التجهيز حالياً في الخلفية ضمن تطبيقات سديم الأساسية. يرجى الانتظار قليلاً حتى يكتمل تجهيز النظام، أو متابعة التثبيت من تطبيق «ترحيب سديم».",
+        "err_bottles_missing_title": "مطلوب تثبيت محرك برامج ويندوز",
+        "err_bottles_missing_desc": "حزمة تشغيل برامج وألعاب ويندوز (Bottles) اختيارية ولم تُثبّت بعد. اضغط الزر أدناه لتثبيتها تلقائياً وتشغيل ملفك مباشرة.",
+        "err_install_bottles_failed_title": "تعذّر تثبيت محرك برامج ويندوز",
+        "err_install_bottles_failed_desc": "فشل التثبيت التلقائي لـ Bottles. تحقّق من اتصال الإنترنت أو ثبّتها من تطبيق «ترحيب سديم».",
         "err_create_failed_title": "فشل تجهيز بيئة التشغيل",
         "err_create_failed_desc": "تعذّر إنشاء بيئة التشغيل Sadeem-Windows داخل تطبيق Bottles.",
         "err_launch_failed_title": "تعذّر تشغيل الملف",
@@ -90,18 +111,23 @@ TRANSLATIONS = {
         "preparing_title": "Préparation de l'environnement de compatibilité Windows",
         "preparing_desc": "Cette étape unique prépare l'environnement Sadeem pour exécuter automatiquement les applications et jeux Windows avec des performances optimales...",
         "creating_bottle": "Configuration du conteneur de compatibilité Windows (Sadeem-Windows)...",
+        "optimizing_bottle": "Activation de l'accélération DirectX et jeux (DXVK / VKD3D)...",
+        "installing_bottles": "Installation du moteur de compatibilité Windows (Bottles)...",
         "launching_app": "Lancement de l'application via l'environnement Sadeem...",
         "btn_cancel": "Annuler",
         "btn_close": "Fermer",
         "btn_open_bottles": "Ouvrir Bottles",
         "btn_open_welcome": "Ouvrir Bienvenue à Sadeem",
+        "btn_install_bottles": "Installer le moteur Windows et lancer",
         "btn_details": "Détails du journal",
         "err_no_file_title": "Aucun fichier spécifié",
         "err_no_file_desc": "Veuillez double-cliquer sur un exécutable Windows (.exe ou .msi) pour le lancer.",
         "err_file_not_found_title": "Fichier introuvable",
         "err_file_not_found_desc": "Impossible de trouver le fichier spécifié :\n{path}",
-        "err_bottles_missing_title": "Moteur de compatibilité en cours d'installation",
-        "err_bottles_missing_desc": "Bottles est actuellement en cours d'installation en arrière-plan parmi les applications essentielles de Sadeem. Veuillez patienter ou vérifier l'état dans Bienvenue à Sadeem.",
+        "err_bottles_missing_title": "Moteur de compatibilité Windows requis",
+        "err_bottles_missing_desc": "Le moteur optionnel de compatibilité Windows (Bottles) n'est pas encore installé. Cliquez ci-dessous pour l'installer automatiquement et lancer ce fichier.",
+        "err_install_bottles_failed_title": "Échec de l'installation du moteur Windows",
+        "err_install_bottles_failed_desc": "L'installation automatique de Bottles a échoué. Vérifiez votre connexion Internet ou installez-le depuis Bienvenue à Sadeem.",
         "err_create_failed_title": "Échec de la préparation de l'environnement",
         "err_create_failed_desc": "Impossible de créer le conteneur de compatibilité Sadeem-Windows dans Bottles.",
         "err_launch_failed_title": "Impossible de lancer l'exécutable",
@@ -114,18 +140,23 @@ TRANSLATIONS = {
         "preparing_title": "Preparando el entorno de compatibilidad de Windows",
         "preparing_desc": "Este paso único prepara el entorno de Sadeem para ejecutar aplicaciones y juegos de Windows automáticamente con un rendimiento óptimo...",
         "creating_bottle": "Configurando el contenedor de compatibilidad con Windows (Sadeem-Windows)...",
+        "optimizing_bottle": "Activando aceleración DirectX y juegos (DXVK / VKD3D)...",
+        "installing_bottles": "Instalando el motor de compatibilidad de Windows (Bottles)...",
         "launching_app": "Iniciando la aplicación a través del entorno Sadeem...",
         "btn_cancel": "Cancelar",
         "btn_close": "Cerrar",
         "btn_open_bottles": "Abrir Bottles",
         "btn_open_welcome": "Abrir Bienvenida de Sadeem",
+        "btn_install_bottles": "Instalar motor de Windows y ejecutar",
         "btn_details": "Detalles del registro",
         "err_no_file_title": "Ningún archivo especificado",
         "err_no_file_desc": "Haga doble clic en un ejecutable de Windows (.exe o .msi) para iniciarlo.",
         "err_file_not_found_title": "Archivo no encontrado",
         "err_file_not_found_desc": "No se pudo encontrar el archivo especificado:\n{path}",
-        "err_bottles_missing_title": "Instalando motor de compatibilidad",
-        "err_bottles_missing_desc": "Bottles se está instalando en segundo plano como parte de las aplicaciones esenciales de Sadeem. Espere un momento o revise el progreso en Bienvenida de Sadeem.",
+        "err_bottles_missing_title": "Se requiere el motor de compatibilidad de Windows",
+        "err_bottles_missing_desc": "El motor opcional de compatibilidad de Windows (Bottles) aún no está instalado. Haga clic abajo para instalarlo automáticamente y abrir este archivo.",
+        "err_install_bottles_failed_title": "No se pudo instalar el motor de Windows",
+        "err_install_bottles_failed_desc": "Falló la instalación automática de Bottles. Compruebe su conexión a Internet o instálelo desde Bienvenida de Sadeem.",
         "err_create_failed_title": "Error al preparar el entorno",
         "err_create_failed_desc": "No se pudo crear el contenedor de compatibilidad Sadeem-Windows en Bottles.",
         "err_launch_failed_title": "No se pudo iniciar el ejecutable",
@@ -138,18 +169,23 @@ TRANSLATIONS = {
         "preparing_title": "Windows-Kompatibilitätsumgebung wird vorbereitet",
         "preparing_desc": "Dieser einmalige Schritt bereitet die Sadeem-Umgebung vor, um Windows-Apps und -Spiele automatisch mit optimaler Leistung auszuführen...",
         "creating_bottle": "Windows-Kompatibilitätscontainer (Sadeem-Windows) wird eingerichtet...",
+        "optimizing_bottle": "DirectX- & Spielebeschleunigung wird aktiviert (DXVK / VKD3D)...",
+        "installing_bottles": "Windows-Kompatibilitäts-Engine (Bottles) wird installiert...",
         "launching_app": "Anwendung wird über die Sadeem-Umgebung gestartet...",
         "btn_cancel": "Abbrechen",
         "btn_close": "Schließen",
         "btn_open_bottles": "Bottles öffnen",
         "btn_open_welcome": "Sadeem-Willkommen öffnen",
+        "btn_install_bottles": "Windows-Engine installieren & starten",
         "btn_details": "Protokolldetails",
         "err_no_file_title": "Keine Datei angegeben",
         "err_no_file_desc": "Bitte doppelklicken Sie auf eine Windows-Datei (.exe oder .msi), um sie zu starten.",
         "err_file_not_found_title": "Datei nicht gefunden",
         "err_file_not_found_desc": "Die angegebene Datei konnte nicht gefunden werden:\n{path}",
-        "err_bottles_missing_title": "Kompatibilitäts-Engine wird installiert",
-        "err_bottles_missing_desc": "Bottles wird derzeit im Hintergrund als Teil der Basisanwendungen von Sadeem installiert. Bitte warten Sie kurz oder prüfen Sie den Fortschritt in Sadeem-Willkommen.",
+        "err_bottles_missing_title": "Windows-Kompatibilitäts-Engine erforderlich",
+        "err_bottles_missing_desc": "Die optionale Windows-Kompatibilitäts-Engine (Bottles) ist noch nicht installiert. Klicken Sie unten, um sie automatisch zu installieren und die Datei zu starten.",
+        "err_install_bottles_failed_title": "Windows-Engine konnte nicht installiert werden",
+        "err_install_bottles_failed_desc": "Die automatische Installation von Bottles ist fehlgeschlagen. Prüfen Sie Ihre Internetverbindung oder installieren Sie es über Sadeem-Willkommen.",
         "err_create_failed_title": "Fehler beim Vorbereiten der Umgebung",
         "err_create_failed_desc": "Der Kompatibilitätscontainer Sadeem-Windows konnte in Bottles nicht erstellt werden.",
         "err_launch_failed_title": "Ausführbare Datei konnte nicht gestartet werden",
@@ -162,18 +198,23 @@ TRANSLATIONS = {
         "preparing_title": "Windows Uyumluluk Ortamı Hazırlanıyor",
         "preparing_desc": "Bu tek seferlik adım, Windows uygulamalarını ve oyunlarını optimum performansla otomatik olarak çalıştırmak için Sadeem ortamını hazırlar...",
         "creating_bottle": "Windows uyumluluk kapsayıcısı (Sadeem-Windows) yapılandırılıyor...",
+        "optimizing_bottle": "DirectX ve oyun hızlandırması etkinleştiriliyor (DXVK / VKD3D)...",
+        "installing_bottles": "Windows uyumluluk motoru (Bottles) yükleniyor...",
         "launching_app": "Uygulama Sadeem ortamı üzerinden başlatılıyor...",
         "btn_cancel": "İptal",
         "btn_close": "Kapat",
         "btn_open_bottles": "Bottles'ı Aç",
         "btn_open_welcome": "Sadeem Hoş Geldiniz'i Aç",
+        "btn_install_bottles": "Windows Motorunu Yükle ve Çalıştır",
         "btn_details": "Günlük Detayları",
         "err_no_file_title": "Dosya Belirtilmedi",
         "err_no_file_desc": "Başlatmak için lütfen bir Windows yürütülebilir dosyasına (.exe veya .msi) çift tıklayın.",
         "err_file_not_found_title": "Dosya Bulunamadı",
         "err_file_not_found_desc": "Belirtilen dosya bulunamadı:\n{path}",
-        "err_bottles_missing_title": "Uyumluluk Motoru Yükleniyor",
-        "err_bottles_missing_desc": "Bottles, Sadeem'in temel uygulamalarının bir parçası olarak arka planda yükleniyor. Lütfen kurulumun tamamlanmasını bekleyin veya Sadeem Hoş Geldiniz'den takip edin.",
+        "err_bottles_missing_title": "Windows Uyumluluk Motoru Gerekli",
+        "err_bottles_missing_desc": "İsteğe bağlı Windows uyumluluk motoru (Bottles) henüz yüklü değil. Otomatik olarak yükleyip bu dosyayı çalıştırmak için aşağıya tıklayın.",
+        "err_install_bottles_failed_title": "Windows Motoru Yüklenemedi",
+        "err_install_bottles_failed_desc": "Bottles otomatik kurulumu başarısız oldu. İnternet bağlantınızı kontrol edin veya Sadeem Hoş Geldiniz'den yükleyin.",
         "err_create_failed_title": "Ortam Hazırlanamadı",
         "err_create_failed_desc": "Bottles içinde Sadeem-Windows uyumluluk kapsayıcısı oluşturulamadı.",
         "err_launch_failed_title": "Yürütülebilir Dosya Başlatılamadı",
@@ -186,18 +227,23 @@ TRANSLATIONS = {
         "preparing_title": "Подготовка среды совместимости с Windows",
         "preparing_desc": "Этот разовый шаг подготавливает среду Sadeem для автоматического запуска приложений и игр Windows с оптимальной производительностью...",
         "creating_bottle": "Настройка контейнера совместимости с Windows (Sadeem-Windows)...",
+        "optimizing_bottle": "Включение ускорения DirectX и игр (DXVK / VKD3D)...",
+        "installing_bottles": "Установка движка совместимости Windows (Bottles)...",
         "launching_app": "Запуск приложения через среду Sadeem...",
         "btn_cancel": "Отмена",
         "btn_close": "Закрыть",
         "btn_open_bottles": "Открыть Bottles",
         "btn_open_welcome": "Открыть «Добро пожаловать в Sadeem»",
+        "btn_install_bottles": "Установить движок Windows и запустить",
         "btn_details": "Детали журнала",
         "err_no_file_title": "Файл не указан",
         "err_no_file_desc": "Дважды щелкните исполняемый файл Windows (.exe или .msi), чтобы запустить его.",
         "err_file_not_found_title": "Файл не найден",
         "err_file_not_found_desc": "Не удалось найти указанный файл:\n{path}",
-        "err_bottles_missing_title": "Установка среды совместимости",
-        "err_bottles_missing_desc": "Bottles устанавливается в фоновом режиме как часть базовых приложений Sadeem. Пожалуйста, подождите завершения или проверьте статус в приложении «Добро пожаловать в Sadeem».",
+        "err_bottles_missing_title": "Требуется движок совместимости Windows",
+        "err_bottles_missing_desc": "Дополнительный движок совместимости Windows (Bottles) ещё не установлен. Нажмите ниже, чтобы установить его автоматически и запустить файл.",
+        "err_install_bottles_failed_title": "Не удалось установить движок Windows",
+        "err_install_bottles_failed_desc": "Автоматическая установка Bottles не удалась. Проверьте подключение к Интернету или установите его в «Добро пожаловать в Sadeem».",
         "err_create_failed_title": "Сбой подготовки среды",
         "err_create_failed_desc": "Не удалось создать контейнер совместимости Sadeem-Windows в Bottles.",
         "err_launch_failed_title": "Не удалось запустить файл",
@@ -210,18 +256,23 @@ TRANSLATIONS = {
         "preparing_title": "A preparar o ambiente de compatibilidade do Windows",
         "preparing_desc": "Esta etapa única prepara o ambiente do Sadeem para executar aplicações e jogos do Windows automaticamente com o melhor desempenho...",
         "creating_bottle": "A configurar o contentor de compatibilidade do Windows (Sadeem-Windows)...",
+        "optimizing_bottle": "A ativar aceleração DirectX e jogos (DXVK / VKD3D)...",
+        "installing_bottles": "A instalar o motor de compatibilidade do Windows (Bottles)...",
         "launching_app": "A iniciar a aplicação através do ambiente Sadeem...",
         "btn_cancel": "Cancelar",
         "btn_close": "Fechar",
         "btn_open_bottles": "Abrir Bottles",
         "btn_open_welcome": "Abrir Sadeem Boas-Vindas",
+        "btn_install_bottles": "Instalar motor Windows e executar",
         "btn_details": "Detalhes do registo",
         "err_no_file_title": "Nenhum ficheiro especificado",
         "err_no_file_desc": "Faça duplo clique num executável do Windows (.exe ou .msi) para o iniciar.",
         "err_file_not_found_title": "Ficheiro não encontrado",
         "err_file_not_found_desc": "Não foi possível encontrar o ficheiro especificado:\n{path}",
-        "err_bottles_missing_title": "A instalar motor de compatibilidade",
-        "err_bottles_missing_desc": "O Bottles está a ser instalado em segundo plano como parte das aplicações essenciais do Sadeem. Aguarde a conclusão ou acompanhe no Sadeem Boas-Vindas.",
+        "err_bottles_missing_title": "Motor de compatibilidade do Windows necessário",
+        "err_bottles_missing_desc": "O motor opcional de compatibilidade do Windows (Bottles) ainda não está instalado. Clique abaixo para o instalar automaticamente e abrir este ficheiro.",
+        "err_install_bottles_failed_title": "Falha ao instalar o motor do Windows",
+        "err_install_bottles_failed_desc": "A instalação automática do Bottles falhou. Verifique a ligação à Internet ou instale-o no Sadeem Boas-Vindas.",
         "err_create_failed_title": "Falha ao preparar o ambiente",
         "err_create_failed_desc": "Não foi possível criar o contentor de compatibilidade Sadeem-Windows no Bottles.",
         "err_launch_failed_title": "Não foi possível iniciar o executável",
@@ -234,18 +285,23 @@ TRANSLATIONS = {
         "preparing_title": "Preparazione dell'ambiente di compatibilità Windows",
         "preparing_desc": "Questo passaggio unico prepara l'ambiente Sadeem per eseguire automaticamente app e giochi Windows con prestazioni ottimali...",
         "creating_bottle": "Configurazione del contenitore di compatibilità Windows (Sadeem-Windows)...",
+        "optimizing_bottle": "Attivazione accelerazione DirectX e giochi (DXVK / VKD3D)...",
+        "installing_bottles": "Installazione del motore di compatibilità Windows (Bottles)...",
         "launching_app": "Avvio dell'applicazione tramite l'ambiente Sadeem...",
         "btn_cancel": "Annulla",
         "btn_close": "Chiudi",
         "btn_open_bottles": "Apri Bottles",
         "btn_open_welcome": "Apri Benvenuto in Sadeem",
+        "btn_install_bottles": "Installa motore Windows e avvia",
         "btn_details": "Dettagli registro",
         "err_no_file_title": "Nessun file specificato",
         "err_no_file_desc": "Fai doppio clic su un eseguibile Windows (.exe o .msi) per avviarlo.",
         "err_file_not_found_title": "File non trovato",
         "err_file_not_found_desc": "Impossibile trovare il file specificato:\n{path}",
-        "err_bottles_missing_title": "Installazione motore di compatibilità",
-        "err_bottles_missing_desc": "Bottles è attualmente in fase di installazione in background tra le app essenziali di Sadeem. Attendi o controlla lo stato in Benvenuto in Sadeem.",
+        "err_bottles_missing_title": "Motore di compatibilità Windows richiesto",
+        "err_bottles_missing_desc": "Il motore opzionale di compatibilità Windows (Bottles) non è ancora installato. Fai clic qui sotto per installarlo automaticamente e avviare il file.",
+        "err_install_bottles_failed_title": "Impossibile installare il motore Windows",
+        "err_install_bottles_failed_desc": "L'installazione automatica di Bottles non è riuscita. Controlla la connessione Internet o installalo da Benvenuto in Sadeem.",
         "err_create_failed_title": "Impossibile preparare l'ambiente",
         "err_create_failed_desc": "Impossibile creare il contenitore di compatibilità Sadeem-Windows in Bottles.",
         "err_launch_failed_title": "Impossibile avviare l'eseguibile",
@@ -258,18 +314,23 @@ TRANSLATIONS = {
         "preparing_title": "正在准备 Windows 兼容环境",
         "preparing_desc": "此一次性设置正在准备 Sadeem 环境，以最佳性能自动运行 Windows 应用程序和游戏...",
         "creating_bottle": "正在配置 Windows 兼容容器 (Sadeem-Windows)...",
+        "optimizing_bottle": "正在启用 DirectX 与游戏图形加速 (DXVK / VKD3D)...",
+        "installing_bottles": "正在安装 Windows 兼容引擎 (Bottles)...",
         "launching_app": "正在通过 Sadeem 环境启动应用程序...",
         "btn_cancel": "取消",
         "btn_close": "关闭",
         "btn_open_bottles": "打开 Bottles",
         "btn_open_welcome": "打开 Sadeem 欢迎程序",
+        "btn_install_bottles": "安装 Windows 引擎并运行",
         "btn_details": "日志详情",
         "err_no_file_title": "未指定文件",
         "err_no_file_desc": "请双击 Windows 可执行文件 (.exe 或 .msi) 进行启动。",
         "err_file_not_found_title": "文件未找到",
         "err_file_not_found_desc": "找不到指定的文件：\n{path}",
-        "err_bottles_missing_title": "兼容性引擎正在安装",
-        "err_bottles_missing_desc": "Bottles 正在后台安装，作为 Sadeem 基础应用的一部分。请稍候或在 Sadeem 欢迎程序中查看进度。",
+        "err_bottles_missing_title": "需要安装 Windows 兼容引擎",
+        "err_bottles_missing_desc": "可选的 Windows 兼容引擎 (Bottles) 尚未安装。点击下方按钮即可自动安装并立即运行此文件。",
+        "err_install_bottles_failed_title": "无法安装 Windows 引擎",
+        "err_install_bottles_failed_desc": "自动安装 Bottles 失败。请检查网络连接，或在 Sadeem 欢迎程序中安装。",
         "err_create_failed_title": "环境准备失败",
         "err_create_failed_desc": "无法在 Bottles 中创建 Sadeem-Windows 兼容容器。",
         "err_launch_failed_title": "无法启动可执行文件",
@@ -373,6 +434,227 @@ def build_bottles_run_cmd(target_path, exec_args=None):
             cmd.append("--")
             cmd.extend(split_args)
     return cmd
+
+
+def _looks_like_installer(target_path):
+    """Return True if target_path looks like a Windows installer, updater, or redistributable."""
+    if not target_path:
+        return True
+    base = os.path.basename(target_path).lower()
+    if base.endswith(".msi"):
+        return True
+    if INSTALLER_NAME_RE.search(base):
+        return True
+    return False
+
+
+def _is_in_temp_dir(target_path):
+    if not target_path:
+        return True
+    abs_p = os.path.abspath(target_path)
+    cache_dir = os.path.expanduser("~/.cache")
+    return abs_p.startswith(("/tmp/", "/var/tmp/", cache_dir + os.sep))
+
+
+def _maybe_auto_pin_portable(target_path, exec_args=""):
+    """
+    If target_path is a user-launched portable Windows app/game (not an installer
+    or temp binary) not yet present in the menu or excluded, pin it automatically
+    with its extracted PE icon and show a quiet desktop notification.
+    """
+    if not target_path or not os.path.isfile(target_path):
+        return None
+    if os.path.splitext(target_path)[1].lower() != ".exe":
+        return None
+    if _looks_like_installer(target_path) or _is_in_temp_dir(target_path):
+        return None
+    if shortcut_sync.is_target_in_menu(target_path):
+        return None
+    entry = shortcut_sync.pin_portable_executable(
+        target_exe=target_path,
+        exec_args=exec_args,
+        bottle_dir=BOTTLE_DIR,
+    )
+    if entry:
+        send_app_added_notification(entry["name"], entry.get("icon"))
+    return entry
+
+
+def _has_vulkan_support():
+    """Return True if a GPU device and Vulkan loader appear available on this host."""
+    has_gpu = os.path.isdir("/dev/dri") or os.path.exists("/dev/nvidia0")
+    if not has_gpu:
+        return False
+    for lib_path in (
+        "/usr/lib64/libvulkan.so.1",
+        "/usr/lib/x86_64-linux-gnu/libvulkan.so.1",
+        "/usr/lib/libvulkan.so.1",
+    ):
+        if os.path.exists(lib_path):
+            return True
+    return bool(shutil.which("vulkaninfo"))
+
+
+def _read_bottle_yml_summary(bottle_dir=BOTTLE_DIR):
+    """Lightweight pure-Python parser for key fields in Bottles' bottle.yml."""
+    yml_path = os.path.join(bottle_dir, "bottle.yml")
+    if not os.path.isfile(yml_path):
+        return None
+    summary = {"dxvk_ver": "", "vkd3d_ver": "", "dxvk": None, "vkd3d": None}
+    in_params = False
+    try:
+        with open(yml_path, "r", encoding="utf-8", errors="replace") as f:
+            for raw in f:
+                line = raw.rstrip("\r\n")
+                if not line.strip() or line.strip().startswith("#"):
+                    continue
+                if not line.startswith((" ", "\t")):
+                    in_params = (line.strip() == "Parameters:")
+                    if ":" in line:
+                        k, v = line.split(":", 1)
+                        k = k.strip()
+                        v = v.strip().strip("'\"")
+                        if k == "DXVK":
+                            summary["dxvk_ver"] = v
+                        elif k == "VKD3D":
+                            summary["vkd3d_ver"] = v
+                elif in_params and ":" in line:
+                    k, v = line.strip().split(":", 1)
+                    k = k.strip()
+                    v = v.strip().lower()
+                    if k == "dxvk":
+                        summary["dxvk"] = (v == "true")
+                    elif k == "vkd3d":
+                        summary["vkd3d"] = (v == "true")
+    except OSError:
+        return None
+    return summary
+
+
+def _pick_installed_component(subdir, preferred=""):
+    comp_root = os.path.join(BOTTLES_DATA_ROOT, subdir)
+    if preferred and os.path.isdir(os.path.join(comp_root, preferred)):
+        return preferred
+    if os.path.isdir(comp_root):
+        items = sorted(
+            d for d in os.listdir(comp_root)
+            if os.path.isdir(os.path.join(comp_root, d))
+        )
+        if items:
+            return items[-1]
+    return preferred
+
+
+def ensure_bottle_optimized(bottle_name=BOTTLE_NAME, bottle_dir=BOTTLE_DIR, marker_path=BOTTLE_TUNED_MARKER, force=False):
+    """
+    Idempotently enable DXVK, VKD3D, fsync, and discrete GPU on Sadeem-Windows
+    when Vulkan is available and bottle.yml still has DXVK/VKD3D disabled.
+    Returns True if optimization was applied, False if skipped or failed.
+    """
+    summary = _read_bottle_yml_summary(bottle_dir)
+    if summary is None:
+        return False
+    if not force and summary.get("dxvk") is True and summary.get("vkd3d") is True:
+        return False
+    if not force and os.path.isfile(marker_path):
+        try:
+            with open(marker_path, "r", encoding="utf-8") as f:
+                m = json.load(f)
+            if m.get("bottle") == bottle_name and m.get("version") == 1:
+                return False
+        except Exception:
+            pass
+    if not _has_vulkan_support():
+        return False
+
+    dxvk_ver = _pick_installed_component("dxvk", summary.get("dxvk_ver", ""))
+    vkd3d_ver = _pick_installed_component("vkd3d", summary.get("vkd3d_ver", ""))
+
+    cmd = [
+        "flatpak",
+        "run",
+        "--command=bottles-cli",
+        "com.usebottles.bottles",
+        "edit",
+        "-b",
+        bottle_name,
+        "--params",
+        "dxvk:true,vkd3d:true,sync:fsync,discrete_gpu:true",
+    ]
+    if dxvk_ver:
+        cmd.extend(["--dxvk", dxvk_ver])
+    if vkd3d_ver:
+        cmd.extend(["--vkd3d", vkd3d_ver])
+
+    try:
+        res = subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        if res.returncode == 0:
+            try:
+                os.makedirs(os.path.dirname(marker_path), exist_ok=True)
+                with open(marker_path, "w", encoding="utf-8") as f:
+                    json.dump(
+                        {"bottle": bottle_name, "version": 1, "dxvk": dxvk_ver, "vkd3d": vkd3d_ver},
+                        f,
+                        indent=2,
+                    )
+            except OSError:
+                pass
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _install_bottles_flatpak():
+    """Install com.usebottles.bottles from Flathub and grant required filesystem overrides."""
+    commands = [
+        ["flatpak", "install", "-y", "--noninteractive", "--system", "flathub", "com.usebottles.bottles"],
+        ["flatpak", "install", "-y", "--noninteractive", "--user", "flathub", "com.usebottles.bottles"],
+    ]
+    last_err = ""
+    installed = False
+    for cmd in commands:
+        try:
+            res = subprocess.run(
+                cmd,
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if res.returncode == 0 or is_bottles_installed():
+                installed = True
+                break
+            last_err = (res.stderr or res.stdout or "").strip()
+        except Exception as e:
+            last_err = str(e)
+
+    if installed:
+        try:
+            subprocess.run(
+                [
+                    "flatpak",
+                    "override",
+                    "--user",
+                    "--filesystem=host",
+                    "--filesystem=xdg-data/applications",
+                    "com.usebottles.bottles",
+                ],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+            )
+        except Exception:
+            pass
+    return installed, last_err
 
 
 def _spawn_sync_watch():
@@ -568,14 +850,18 @@ def run_sync_watch(
 
         start_time = time.monotonic()
         last_active_time = start_time
+        pre_install_dirs = shortcut_sync.list_install_root_dirs(bottle_dir)
+        lnk_added_count = 0
 
         def _sync_and_notify():
+            nonlocal lnk_added_count
             res = shortcut_sync.sync_bottle_shortcuts(
                 bottle_dir=bottle_dir,
                 applications_dir=applications_dir,
                 icons_dir=icons_dir,
             )
             for item in res["added"]:
+                lnk_added_count += 1
                 send_app_added_notification(item["name"], item.get("icon"))
 
         last_fp = shortcut_sync.get_shortcuts_fingerprint(bottle_dir)
@@ -586,6 +872,20 @@ def run_sync_watch(
                 last_active_time = time.monotonic()
             elif (time.monotonic() - last_active_time) >= grace_seconds:
                 _sync_and_notify()
+                # Fallback: if an installer created a new folder under Program Files/Games without a .lnk
+                if lnk_added_count == 0:
+                    post_install_dirs = shortcut_sync.list_install_root_dirs(bottle_dir)
+                    for new_dir in sorted(post_install_dirs - pre_install_dirs):
+                        primary_exe = shortcut_sync.discover_primary_exe_in_dir(new_dir)
+                        if primary_exe and not shortcut_sync.is_target_in_menu(primary_exe, applications_dir=applications_dir):
+                            pinned = shortcut_sync.pin_portable_executable(
+                                target_exe=primary_exe,
+                                bottle_dir=bottle_dir,
+                                applications_dir=applications_dir,
+                                icons_dir=icons_dir,
+                            )
+                            if pinned:
+                                send_app_added_notification(pinned["name"], pinned.get("icon"))
                 break
 
             time.sleep(poll_interval)
@@ -619,12 +919,15 @@ def launch_installed_silent(target_path, exec_args=None):
         return _run_gui_app(target_path, exec_args=exec_args)
 
     cmd_run = build_bottles_run_cmd(target_path, exec_args)
+    target_cwd = os.path.dirname(os.path.abspath(target_path))
+    popen_cwd = target_cwd if os.path.isdir(target_cwd) else None
     log_path = None
     try:
         log_fd, log_path = tempfile.mkstemp(prefix="sadeem-win-run-", suffix=".log")
         with os.fdopen(log_fd, "w", encoding="utf-8", errors="replace") as logf:
             proc = subprocess.Popen(
                 cmd_run,
+                cwd=popen_cwd,
                 stdin=subprocess.DEVNULL,
                 stdout=logf,
                 stderr=subprocess.STDOUT,
@@ -912,6 +1215,12 @@ def create_runner_window_class():
                 margin_top=8,
             )
 
+            self.btn_install_bottles = Gtk.Button(label=_t("btn_install_bottles"))
+            self.btn_install_bottles.add_css_class("suggested-action")
+            self.btn_install_bottles.connect("clicked", self._on_install_bottles_clicked)
+            self.btn_install_bottles.set_visible(False)
+            self.error_btn_box.append(self.btn_install_bottles)
+
             self.btn_open_bottles = Gtk.Button(label=_t("btn_open_bottles"))
             self.btn_open_bottles.connect("clicked", self._on_open_bottles_clicked)
             self.error_btn_box.append(self.btn_open_bottles)
@@ -1001,15 +1310,54 @@ def create_runner_window_class():
                 return True
             return False
 
-        def show_error(self, title, desc, details=None, show_welcome=False, show_bottles=True):
+        def _on_install_bottles_clicked(self, _btn):
+            if self._is_busy:
+                return
+            self._is_busy = True
+            self._is_cancelled = False
+            self.stack.set_visible_child_name("progress")
+            self._update_progress_labels(
+                _t("preparing_title"),
+                _t("preparing_desc"),
+                _t("installing_bottles"),
+            )
+            self._start_pulse()
+            threading.Thread(target=self._install_bottles_then_run_thread, daemon=True).start()
+
+        def _install_bottles_then_run_thread(self):
+            try:
+                ok, err = _install_bottles_flatpak()
+                if self._is_cancelled:
+                    return
+                if not ok:
+                    GLib.idle_add(
+                        self.show_error,
+                        _t("err_install_bottles_failed_title"),
+                        _t("err_install_bottles_failed_desc"),
+                        err,
+                        True,
+                        False,
+                        False,
+                    )
+                    return
+                self._worker_thread_impl()
+            finally:
+                self._is_busy = False
+
+        def show_error(self, title, desc, details=None, show_welcome=False, show_bottles=True, show_install_bottles=False):
             if getattr(self, "_destroyed", False):
                 return False
             self._is_busy = False
             self._stop_pulse()
             self.err_title_label.set_text(title)
             self.err_desc_label.set_text(desc)
+            self.btn_install_bottles.set_visible(show_install_bottles)
             self.btn_open_welcome.set_visible(show_welcome)
             self.btn_open_bottles.set_visible(show_bottles)
+            if show_install_bottles:
+                self.btn_close.remove_css_class("suggested-action")
+            else:
+                self.btn_close.add_css_class("suggested-action")
 
             if details and details.strip():
                 buf = self.err_text_view.get_buffer()
@@ -1057,8 +1405,9 @@ def create_runner_window_class():
                 self.show_error(
                     _t("err_bottles_missing_title"),
                     _t("err_bottles_missing_desc"),
-                    show_welcome=True,
+                    show_welcome=False,
                     show_bottles=False,
+                    show_install_bottles=True,
                 )
                 return False
 
@@ -1155,6 +1504,18 @@ def create_runner_window_class():
             if self._is_cancelled:
                 return
 
+            # Step 3a.5: Ensure DXVK / VKD3D gaming acceleration is active (one-time)
+            GLib.idle_add(
+                self._update_progress_labels,
+                None,
+                None,
+                _t("optimizing_bottle"),
+            )
+            ensure_bottle_optimized(BOTTLE_NAME, BOTTLE_DIR)
+
+            if self._is_cancelled:
+                return
+
             # Step 3b: Launch executable inside Sadeem-Windows bottle
             GLib.idle_add(
                 self._update_progress_labels,
@@ -1164,12 +1525,15 @@ def create_runner_window_class():
             )
 
             cmd_run = build_bottles_run_cmd(self.target_path, self.exec_args)
+            target_cwd = os.path.dirname(os.path.abspath(self.target_path))
+            popen_cwd = target_cwd if os.path.isdir(target_cwd) else None
             log_path = None
             try:
                 log_fd, log_path = tempfile.mkstemp(prefix="sadeem-win-run-", suffix=".log")
                 with os.fdopen(log_fd, "w", encoding="utf-8", errors="replace") as logf:
                     self._current_proc = subprocess.Popen(
                         cmd_run,
+                        cwd=popen_cwd,
                         stdin=subprocess.DEVNULL,
                         stdout=logf,
                         stderr=subprocess.STDOUT,
@@ -1222,6 +1586,8 @@ def create_runner_window_class():
                     details,
                 )
             else:
+                # Auto-pin portable games/apps (non-installers) to the menu with their extracted icon
+                _maybe_auto_pin_portable(self.target_path, self.exec_args)
                 # Start background shortcut/icon watcher before closing runner window
                 _spawn_sync_watch()
                 # Launched successfully! Mark _launched_ok and dismiss cleanly
@@ -1301,6 +1667,17 @@ def parse_cli_args(argv):
     if first == "--sync-watch":
         return {"mode": "sync-watch"}
 
+    if first == "--optimize-bottle":
+        return {"mode": "optimize-bottle"}
+
+    if first == "--pin" or first.startswith("--pin="):
+        target = None
+        if first.startswith("--pin="):
+            target = decode_target_path(first.split("=", 1)[1])
+        elif len(argv) >= 2:
+            target = decode_target_path(argv[1])
+        return {"mode": "pin", "target": target}
+
     if first == "--launch-installed" or first.startswith("--launch-installed="):
         target = None
         exec_args = ""
@@ -1342,6 +1719,12 @@ def main(argv=None):
         sys.exit(run_sync_once())
     if mode == "sync-watch":
         sys.exit(run_sync_watch())
+    if mode == "optimize-bottle":
+        ok = ensure_bottle_optimized(BOTTLE_NAME, BOTTLE_DIR, force=True)
+        sys.exit(0 if ok else 0)
+    if mode == "pin":
+        entry = shortcut_sync.pin_portable_executable(parsed.get("target"), force=True)
+        sys.exit(0 if entry else 1)
     if mode == "launch-installed":
         sys.exit(launch_installed_silent(parsed.get("target"), parsed.get("args")))
     sys.exit(_run_gui_app(parsed.get("target"), exec_args=parsed.get("args")))

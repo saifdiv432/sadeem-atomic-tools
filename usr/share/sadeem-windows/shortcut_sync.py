@@ -28,6 +28,7 @@ DEFAULT_BOTTLE_DIR = os.path.expanduser(
 DEFAULT_APPLICATIONS_DIR = os.path.expanduser("~/.local/share/applications")
 DEFAULT_ICONS_DIR = os.path.expanduser("~/.local/share/sadeem-windows/icons")
 DEFAULT_EXCLUDED_FILE = os.path.expanduser("~/.local/share/sadeem-windows/excluded.json")
+DEFAULT_PINNED_FILE = os.path.expanduser("~/.local/share/sadeem-windows/pinned.json")
 HANDLER_EXECUTABLE = "/usr/bin/sadeem-windows-exe-handler"
 FALLBACK_ICON_NAME = "application-x-ms-dos-executable"
 MAX_PE_READ_BYTES = 64 * 1024 * 1024  # 64 MiB safety cap for in-memory PE parsing
@@ -55,6 +56,7 @@ RT_GROUP_ICON = 14
 SUPPORTED_TARGET_EXTS = (".exe", ".bat", ".cmd")
 MANAGED_DESKTOP_PREFIX = "sadeem-win-"
 MANAGED_KEY = "X-Sadeem-Windows-Managed"
+PORTABLE_KEY = "X-Sadeem-Windows-Portable"
 
 JUNK_SUBSTRINGS = (
     "uninstall",
@@ -88,7 +90,63 @@ JUNK_EXECUTABLES = frozenset({
 
 GAME_HINT_RE = re.compile(
     r"\b(?:game|games|play|launcher|repack|dodi|fitgirl|steam|gog|epic|ubisoft|"
-    r"origin|ea|generals|cnc|directx|dx|benchmark)\b",
+    r"origin|ea|generals|cnc|directx|dx|benchmark|gta|grand\s+theft\s+auto|"
+    r"san\s+andreas|vice\s+city|nfs|need\s+for\s+speed|fifa|pes|minecraft|sims|"
+    r"age\s+of\s+empires|red\s+alert|call\s+of\s+duty|counter\s+strike|half\s+life|"
+    r"portal|skyrim|witcher|cyberpunk|resident\s+evil|assassin|far\s+cry|crysis|"
+    r"max\s+payne|mafia|bully|manhunt)\b",
+    re.IGNORECASE,
+)
+
+SYSTEM_PROGRAM_DIRS = frozenset({
+    "common files",
+    "internet explorer",
+    "windows media player",
+    "windows nt",
+    "windows mail",
+    "windows photo viewer",
+    "windows portable devices",
+    "windows sidebar",
+    "windowsapps",
+    "microsoft",
+    "microsoft.net",
+    "installshield installation information",
+    "uninstall information",
+    "reference assemblies",
+    "msbuild",
+    "modloader",
+})
+
+GENERIC_EXE_STEMS = frozenset({
+    "game",
+    "play",
+    "start",
+    "run",
+    "launch",
+    "launcher",
+    "main",
+    "bin",
+    "client",
+    "app",
+    "gta3",
+    "gta-vc",
+    "gta_vc",
+    "gta_sa",
+    "gta-sa",
+    "gtasa",
+    "gtavc",
+    "gtaiv",
+    "gtav",
+    "playgtaiv",
+    "playgtav",
+    "generals",
+    "cnc",
+})
+
+SKIP_DISCOVERY_EXE_RE = re.compile(
+    r"(?:unins|uninstall|setup|install|redist|vcredist|dxsetup|directx|dotnet|"
+    r"crash|report|updater|update|helper|config|settings|register|activate|"
+    r"easyanticheat|battleye|ue4prereq|vc_redist|physx|openal)",
     re.IGNORECASE,
 )
 
@@ -330,6 +388,63 @@ def resolve_windows_path(win_path, bottle_dir, base_dir=None, hint_path=None):
     return _ensure_inside_drive_c(resolved_fallback, drive_c) if resolved_fallback else None
 
 
+def resolve_safe_external_windows_path(win_path, home_dir=None, extra_allowed_roots=None):
+    """
+    Safely resolve a Wine Z:\\... path pointing to a user-owned Windows executable
+    stored outside drive_c (e.g., ~/Games, ~/Downloads, or removable drives under
+    /run/media/<user> or /mnt). Strictly rejects system directories (/usr, /etc, /bin)
+    and sensitive dotfiles (~/.ssh, ~/.gnupg, ~/.config).
+    """
+    if not win_path:
+        return None
+    cleaned = _strip_outer_quotes(win_path).replace("\\", "/")
+    m = re.match(r"^[zZ]:/(.+)$", cleaned)
+    if not m:
+        return None
+    raw_posix = "/" + m.group(1).lstrip("/")
+    if "/../" in raw_posix or raw_posix.endswith("/.."):
+        return None
+
+    parts = [p for p in raw_posix.split("/") if p]
+    resolved_str = resolve_case_insensitive_path("/", parts)
+    if not resolved_str or not os.path.isfile(resolved_str):
+        return None
+
+    ext = os.path.splitext(resolved_str)[1].lower()
+    if ext not in SUPPORTED_TARGET_EXTS:
+        return None
+
+    try:
+        real_target = Path(resolved_str).resolve(strict=True)
+    except OSError:
+        return None
+
+    user_home = Path(home_dir or os.path.expanduser("~")).resolve(strict=False)
+    user_name = os.environ.get("USER") or user_home.name
+    allowed_roots = [user_home, Path("/mnt").resolve(strict=False)]
+    if user_name:
+        allowed_roots.append(Path("/run/media") / user_name)
+    for extra in extra_allowed_roots or ():
+        if extra:
+            allowed_roots.append(Path(extra).resolve(strict=False))
+
+    # Block sensitive hidden directories directly under $HOME
+    blocked_home_dirs = (".ssh", ".gnupg", ".config", ".pki", ".mozilla", ".var")
+    if real_target.is_relative_to(user_home):
+        rel_parts = real_target.relative_to(user_home).parts
+        if rel_parts and rel_parts[0] in blocked_home_dirs:
+            return None
+        return str(real_target)
+
+    for root in allowed_roots[1:]:
+        try:
+            if real_target.is_relative_to(root):
+                return str(real_target)
+        except OSError:
+            continue
+    return None
+
+
 def split_icon_location_spec(icon_spec):
     """Split 'C:\\path\\app.exe,-128' or '\"C:\\App\\icon.ico\",0' into clean path and index."""
     spec = _clean_str(icon_spec)
@@ -513,6 +628,18 @@ def parse_lnk(lnk_path, bottle_dir=None):
                 )
                 if rel_res and os.path.isfile(rel_res):
                     resolved_target = rel_res
+                    break
+
+        # Safe fallback for Wine Z:\ shortcuts pointing to games in $HOME or mounted media
+        if not resolved_target or not os.path.isfile(resolved_target):
+            for candidate in (local_base_path, env_target, target_win):
+                if not candidate:
+                    continue
+                ext_res = resolve_safe_external_windows_path(candidate)
+                if ext_res and os.path.isfile(ext_res):
+                    resolved_target = ext_res
+                    if not resolved_working_dir:
+                        resolved_working_dir = os.path.dirname(ext_res)
                     break
 
     resolved_icon = None
@@ -1151,7 +1278,17 @@ def _make_icon_slug(name, stable_id):
     return f"win-{stable_id}"
 
 
-def _build_desktop_content(name, comment, target_exe, args_norm, icon_value, category, lnk_path=None):
+def _build_desktop_content(
+    name,
+    comment,
+    target_exe,
+    args_norm,
+    icon_value,
+    category,
+    lnk_path=None,
+    working_dir=None,
+    portable=False,
+):
     exec_parts = [
         _desktop_exec_quote(HANDLER_EXECUTABLE),
         "--launch-installed",
@@ -1160,19 +1297,27 @@ def _build_desktop_content(name, comment, target_exe, args_norm, icon_value, cat
     if args_norm:
         exec_parts.extend(["--args", _desktop_exec_quote(args_norm)])
 
+    effective_wd = working_dir or (os.path.dirname(os.path.abspath(target_exe)) if target_exe else "")
+
     lines = [
         "[Desktop Entry]",
         "Type=Application",
         f"Name={_desktop_string_escape(name)}",
         f"Comment={_desktop_string_escape(comment or name)}",
         f"Exec={' '.join(exec_parts)}",
+    ]
+    if effective_wd:
+        lines.append(f"Path={_desktop_string_escape(effective_wd)}")
+    lines.extend([
         f"Icon={_desktop_string_escape(icon_value or FALLBACK_ICON_NAME)}",
         "Terminal=false",
         "StartupNotify=true",
         f"Categories={category}",
         f"{MANAGED_KEY}=true",
         f"X-Sadeem-Windows-Target={_desktop_string_escape(target_exe)}",
-    ]
+    ])
+    if portable:
+        lines.append(f"{PORTABLE_KEY}=true")
     if lnk_path:
         lines.append(f"X-Sadeem-Windows-Lnk={_desktop_string_escape(lnk_path)}")
     return "\n".join(lines) + "\n"
@@ -1228,6 +1373,256 @@ def add_excluded_shortcut(target_exe=None, lnk_path=None, excluded_file=None):
                 pass
 
 
+def remove_excluded_shortcut(target_exe=None, excluded_file=None):
+    """Remove a target executable from excluded.json if the user explicitly pins it again."""
+    if not target_exe:
+        return
+    path = os.path.abspath(excluded_file or DEFAULT_EXCLUDED_FILE)
+    if not os.path.isfile(path):
+        return
+    excluded = load_excluded_shortcuts(path)
+    rm = {os.path.realpath(target_exe).lower(), os.path.abspath(target_exe).lower()}
+    before = len(excluded["targets"])
+    excluded["targets"] -= rm
+    if len(excluded["targets"]) == before:
+        return
+    payload = {
+        "targets": sorted(excluded["targets"]),
+        "lnks": sorted(excluded["lnks"]),
+    }
+    fd, tmp_path = tempfile.mkstemp(prefix=".excluded-", suffix=".tmp", dir=os.path.dirname(path))
+    os.close(fd)
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        os.replace(tmp_path, path)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
+def load_pinned_shortcuts(pinned_file=None):
+    """Return list of pinned portable/unlinked Windows executable dicts."""
+    path = os.path.abspath(pinned_file or DEFAULT_PINNED_FILE)
+    if not os.path.isfile(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        entries = data.get("entries") if isinstance(data, dict) else data
+        if not isinstance(entries, list):
+            return []
+        result = []
+        for item in entries:
+            if isinstance(item, dict) and isinstance(item.get("target"), str) and item["target"].strip():
+                result.append({
+                    "target": os.path.abspath(item["target"].strip()),
+                    "name": str(item.get("name") or "").strip(),
+                    "args": str(item.get("args") or "").strip(),
+                })
+        return result
+    except Exception:
+        return []
+
+
+def _save_pinned_shortcuts(entries, pinned_file=None):
+    path = os.path.abspath(pinned_file or DEFAULT_PINNED_FILE)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    payload = {"entries": entries}
+    fd, tmp_path = tempfile.mkstemp(prefix=".pinned-", suffix=".tmp", dir=os.path.dirname(path))
+    os.close(fd)
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, path)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
+def infer_friendly_exe_name(target_exe):
+    """Infer a clean display name for a portable or unlinked Windows executable."""
+    abs_path = os.path.abspath(target_exe)
+    stem = os.path.splitext(os.path.basename(abs_path))[0].strip()
+    parent = os.path.basename(os.path.dirname(abs_path)).strip()
+
+    def _tidy(label):
+        s = re.sub(r"\s*[\[\(][^\]\)]*(?:repack|portable|dodi|fitgirl|gog|x64|x86|win64|win32|pc|v\d[\d.]*)[^\]\)]*[\]\)]", "", label, flags=re.IGNORECASE)
+        s = re.sub(r"[_\.]+", " ", s)
+        s = re.sub(r"\s+", " ", s).strip(" -–—")
+        return clean_shortcut_name(s) or s
+
+    parent_low = parent.lower()
+    skip_parents = {
+        "", "downloads", "التنزيلات", "desktop", "سطح المكتب", "games", "bin",
+        "bin64", "win64", "win32", "x64", "x86", "program files", "program files (x86)",
+        "drive_c", "system", "release", "shipping",
+    }
+    if (stem.lower() in GENERIC_EXE_STEMS or len(stem) <= 6) and parent_low not in skip_parents:
+        tidy_parent = _tidy(parent)
+        if tidy_parent:
+            return tidy_parent
+
+    tidy_stem = _tidy(stem)
+    return tidy_stem or stem or parent or "Windows App"
+
+
+def is_target_in_menu(target_exe, applications_dir=None):
+    """Return True if a Sadeem-managed .desktop entry already references target_exe."""
+    if not target_exe:
+        return False
+    apps_dir = os.path.abspath(applications_dir or DEFAULT_APPLICATIONS_DIR)
+    if not os.path.isdir(apps_dir):
+        return False
+    want = {os.path.abspath(target_exe).lower(), os.path.realpath(target_exe).lower()}
+    for fname in os.listdir(apps_dir):
+        if not (fname.startswith(MANAGED_DESKTOP_PREFIX) and fname.endswith(".desktop")):
+            continue
+        fpath = os.path.join(apps_dir, fname)
+        try:
+            with open(fpath, "r", encoding="utf-8", errors="replace") as f:
+                for line in f:
+                    if line.startswith("X-Sadeem-Windows-Target="):
+                        val = line.split("=", 1)[1].strip()
+                        if val.lower() in want or os.path.realpath(val).lower() in want:
+                            return True
+        except OSError:
+            continue
+    return False
+
+
+def pin_portable_executable(
+    target_exe,
+    name=None,
+    exec_args="",
+    bottle_dir=DEFAULT_BOTTLE_DIR,
+    applications_dir=None,
+    icons_dir=None,
+    pinned_file=None,
+    excluded_file=None,
+    run_update_db=True,
+    force=False,
+):
+    """
+    Pin a portable or unlinked Windows executable into pinned.json and sync its
+    .desktop entry + extracted icon immediately. Returns the synced entry dict or None.
+    """
+    if not target_exe or not os.path.isfile(target_exe):
+        return None
+    abs_target = os.path.abspath(target_exe)
+    if os.path.splitext(abs_target)[1].lower() not in SUPPORTED_TARGET_EXTS:
+        return None
+
+    if force:
+        remove_excluded_shortcut(abs_target, excluded_file=excluded_file)
+    else:
+        excluded = load_excluded_shortcuts(excluded_file)
+        if os.path.realpath(abs_target).lower() in excluded["targets"] or abs_target.lower() in excluded["targets"]:
+            return None
+
+    args_norm = " ".join((exec_args or "").split())
+    display_name = (name or "").strip() or infer_friendly_exe_name(abs_target)
+
+    entries = load_pinned_shortcuts(pinned_file)
+    target_real = os.path.realpath(abs_target).lower()
+    updated_existing = False
+    for item in entries:
+        if os.path.realpath(item["target"]).lower() == target_real and " ".join(item.get("args", "").split()) == args_norm:
+            item["target"] = abs_target
+            if name:
+                item["name"] = display_name
+            updated_existing = True
+            break
+    if not updated_existing:
+        entries.append({"target": abs_target, "name": display_name, "args": args_norm})
+    _save_pinned_shortcuts(entries, pinned_file=pinned_file)
+
+    res = sync_bottle_shortcuts(
+        bottle_dir=bottle_dir,
+        applications_dir=applications_dir,
+        icons_dir=icons_dir,
+        run_update_db=run_update_db,
+        excluded_file=excluded_file,
+        pinned_file=pinned_file,
+    )
+    for item in res["active"]:
+        if os.path.realpath(item["target"]).lower() == target_real and item.get("args", "") == args_norm:
+            return item
+    return None
+
+
+def list_install_root_dirs(bottle_dir=DEFAULT_BOTTLE_DIR):
+    """Return set of real paths of immediate app directories under Program Files / Games."""
+    drive_c = os.path.join(bottle_dir, "drive_c")
+    if not os.path.isdir(drive_c):
+        return set()
+    found = set()
+    for rel in (["Program Files"], ["Program Files (x86)"], ["Games"]):
+        root = resolve_case_insensitive_path(drive_c, rel)
+        if not root or not os.path.isdir(root):
+            continue
+        try:
+            for entry in os.listdir(root):
+                if entry.lower() in SYSTEM_PROGRAM_DIRS:
+                    continue
+                full = os.path.join(root, entry)
+                if os.path.isdir(full):
+                    found.add(os.path.realpath(full))
+        except OSError:
+            continue
+    return found
+
+
+def discover_primary_exe_in_dir(app_dir):
+    """
+    Heuristically find the primary user-launchable .exe inside a newly installed
+    Windows application/game directory when the installer created no .lnk shortcut.
+    """
+    if not app_dir or not os.path.isdir(app_dir):
+        return None
+    folder_norm = re.sub(r"[^a-z0-9]+", "", os.path.basename(app_dir).lower())
+    candidates = []
+    base_depth = app_dir.rstrip(os.sep).count(os.sep)
+
+    for cur_root, dirs, files in os.walk(app_dir):
+        depth = cur_root.rstrip(os.sep).count(os.sep) - base_depth
+        if depth > 2:
+            dirs[:] = []
+            continue
+        dirs[:] = [
+            d for d in sorted(dirs)
+            if d.lower() not in ("redist", "_commonredist", "directx", "vcredist", "support", "docs", "unins")
+        ]
+        for fn in sorted(files):
+            if not fn.lower().endswith(".exe"):
+                continue
+            low = fn.lower()
+            if low in JUNK_EXECUTABLES or SKIP_DISCOVERY_EXE_RE.search(low):
+                continue
+            full = os.path.join(cur_root, fn)
+            try:
+                sz = os.path.getsize(full)
+            except OSError:
+                continue
+            if sz < 16 * 1024:
+                continue
+            stem_norm = re.sub(r"[^a-z0-9]+", "", os.path.splitext(low)[0])
+            name_match = 1 if (folder_norm and (stem_norm in folder_norm or folder_norm in stem_norm)) else 0
+            # Prefer shallower depth, matching folder name, then larger binary size
+            candidates.append((name_match, -depth, sz, full))
+
+    if not candidates:
+        return None
+    candidates.sort(reverse=True)
+    return candidates[0][3]
+
+
 def _is_managed_desktop_file(desktop_path):
     try:
         with open(desktop_path, "r", encoding="utf-8", errors="replace") as f:
@@ -1245,11 +1640,12 @@ def sync_bottle_shortcuts(
     icons_dir=None,
     run_update_db=True,
     excluded_file=None,
+    pinned_file=None,
 ):
     """
-    Scan Windows shortcuts inside bottle_dir, extract icons, create/update managed
-    .desktop files in applications_dir, remove stale managed entries, and update
-    the desktop database when changes occur.
+    Scan Windows shortcuts inside bottle_dir (plus pinned portable executables),
+    extract icons, create/update managed .desktop files in applications_dir,
+    remove stale managed entries, and update the desktop database when changes occur.
 
     Returns dict: {"added": [...], "updated": [...], "removed": [...], "active": [...]}.
     """
@@ -1260,6 +1656,7 @@ def sync_bottle_shortcuts(
     excluded = load_excluded_shortcuts(excluded_file)
 
     dedup = {}  # (real_target_lower, args_norm) -> candidate record
+    preserved_unmounted_desktops = set()
     if bottle_dir and os.path.isdir(os.path.join(bottle_dir, "drive_c")):
         for lnk_path, is_desktop in find_shortcut_files(bottle_dir):
             lnk_real = os.path.realpath(lnk_path).lower()
@@ -1284,12 +1681,45 @@ def sync_bottle_shortcuts(
                     "is_desktop": is_desktop,
                     "target_exe": resolved_target,
                     "args_norm": args_norm,
+                    "portable": False,
                 }
+
+    # Include user-pinned portable or unlinked Windows executables
+    for pinned in load_pinned_shortcuts(pinned_file):
+        target_exe = pinned["target"]
+        args_norm = " ".join((pinned.get("args") or "").split())
+        target_real = os.path.realpath(target_exe).lower()
+        if target_real in excluded["targets"] or target_exe.lower() in excluded["targets"]:
+            continue
+        if not os.path.isfile(target_exe):
+            # If on removable media (/run/media or /mnt) and temporarily unmounted, keep existing shortcut
+            if target_exe.startswith(("/run/media/", "/mnt/")):
+                stable_id = _stable_entry_id(target_exe, args_norm, bottle_dir or "")
+                preserved_unmounted_desktops.add(f"{MANAGED_DESKTOP_PREFIX}{stable_id}.desktop")
+            continue
+        dedup_key = (target_real, args_norm)
+        if dedup_key not in dedup:
+            display_name = pinned.get("name") or infer_friendly_exe_name(target_exe)
+            dedup[dedup_key] = {
+                "parsed": {
+                    "shortcut_name": display_name,
+                    "description": display_name,
+                    "resolved_target": target_exe,
+                    "resolved_working_dir": os.path.dirname(target_exe),
+                    "resolved_icon_location": target_exe,
+                    "icon_index": 0,
+                    "lnk_path": None,
+                },
+                "is_desktop": False,
+                "target_exe": target_exe,
+                "args_norm": args_norm,
+                "portable": True,
+            }
 
     added = []
     updated = []
     active = []
-    expected_desktop_names = set()
+    expected_desktop_names = set(preserved_unmounted_desktops)
     used_icons = set()
     changed = False
 
@@ -1330,6 +1760,8 @@ def sync_bottle_shortcuts(
             icon_value=icon_value,
             category=category,
             lnk_path=parsed.get("lnk_path"),
+            working_dir=parsed.get("resolved_working_dir") or os.path.dirname(target_exe),
+            portable=bool(item.get("portable")),
         )
 
         existed_before = os.path.isfile(desktop_path)
