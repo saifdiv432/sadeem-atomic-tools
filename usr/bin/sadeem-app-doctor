@@ -1,0 +1,683 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Sadeem App Doctor (sadeem-app-doctor)
+Zero-daemon, Atomic-OS-aware diagnostic & one-click repair dialog for early app crashes,
+missing shared libraries, FUSE2 AppImage issues, Electron sandbox errors, and missing runtimes.
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import threading
+from typing import Any, Optional
+
+LANG_CODE = "en"
+for _env_key in ("LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"):
+    _val = os.environ.get(_env_key, "")
+    if _val:
+        _c = _val.split(":")[0].split(".")[0].split("_")[0].split("@")[0].lower()
+        if _c in ("ar", "en"):
+            LANG_CODE = _c
+            break
+
+STRINGS = {
+    "ar": {
+        "window_title": "طبيب تطبيقات سديم",
+        "btn_close": "إغلاق",
+        "btn_copy": "نسخ التقرير",
+        "copied_toast": "تم نسخ سجل الخطأ إلى الحافظة",
+        "details_title": "تفاصيل السجل التقني",
+        "fixing": "جارٍ تطبيق الإصلاح...",
+        "fix_done": "تم تطبيق الإصلاح وإعادة تشغيل التطبيق!",
+        "fix_failed": "تعذّر إتمام الإصلاح تلقائياً: {err}",
+        "missing_fuse2_title": "التطبيق يحتاج مكتبة FUSE2 لتشغيل ملف AppImage",
+        "missing_fuse2_desc": "تعذّر تشغيل «{app}» بسبب غياب مكتبة libfuse.so.2. يمكن تشغيله فوراً بوضع الاستخراج التلقائي وتحديث اختصاره ليعمل دائماً.",
+        "missing_fuse2_btn": "إصلاح وتشغيل الآن",
+        "electron_sandbox_title": "تعارض صلاحيات وضع الحماية (Sandbox)",
+        "electron_sandbox_desc": "توقّف «{app}» بسبب إعدادات ملف chrome-sandbox داخل الأرشيف. يمكن تشغيله فوراً وتحديث الاختصار بوضع التوافق الآمن (--no-sandbox).",
+        "electron_sandbox_btn": "تشغيل بوضع التوافق وإصلاح الاختصار",
+        "missing_lib_container_title": "مكتبة ناقصة داخل الحاوية: {lib}",
+        "missing_lib_container_desc": "تعذّر تشغيل «{app}» لعدم توفر المكتبة «{lib}» داخل حاوية «{box}». يمكن تثبيتها تلقائياً داخل الحاوية وإعادة التشغيل.",
+        "missing_lib_container_btn": "تثبيت المكتبة داخل الحاوية",
+        "missing_lib_host_title": "مكتبة نظام غير متوفرة: {lib}",
+        "missing_lib_host_desc": "التطبيق «{app}» يتطلب المكتبة «{lib}» غير المثبّتة في صورة النظام الذري الحالية. يُنصح بتشغيله عبر حاوية سديم أو تثبيته من متجر سديم.",
+        "missing_lib_host_btn": "فتح متجر سديم",
+        "missing_bottles_title": "أداة Bottles غير مثبتة بعد",
+        "missing_bottles_desc": "تشغيل «{app}» يتطلب تطبيق القوارير (Bottles). يمكنك تثبيته الآن بضغطة زر.",
+        "missing_bottles_btn": "تثبيت Bottles الآن",
+        "missing_gearlever_title": "أداة Gear Lever غير مثبتة بعد",
+        "missing_gearlever_desc": "إدارة ملفات AppImage تعتمد على Gear Lever. يمكنك تثبيته الآن بضغطة زر.",
+        "missing_gearlever_btn": "تثبيت Gear Lever الآن",
+        "permission_title": "ملف التطبيق غير مُفعّل للتنفيذ",
+        "permission_desc": "تعذّر تشغيل «{app}» لعدم امتلاك الملف صلاحية التنفيذ (+x). يمكن إصلاح الصلاحية وتشغيله الآن.",
+        "permission_btn": "منح صلاحية التنفيذ والتشغيل",
+        "cwd_title": "ملفات التطبيق المساندة غير موجودة في المسار الحالي",
+        "cwd_desc": "يحتاج «{app}» إلى التشغيل من داخل مجلد التثبيت الخاص به ليتمكن من قراءة ملفاته الداخلية.",
+        "cwd_btn": "إصلاح مجلد التشغيل والفتح الآن",
+        "generic_title": "توقّف «{app}» بشكل غير متوقع",
+        "generic_desc": "أُغلق التطبيق فور تشغيله برمز خروج ({code}). راجع التفاصيل التقنية أدناه لمعرفة السبب.",
+    },
+    "en": {
+        "window_title": "Sadeem App Doctor",
+        "btn_close": "Close",
+        "btn_copy": "Copy Report",
+        "copied_toast": "Error log copied to clipboard",
+        "details_title": "Technical Log Details",
+        "fixing": "Applying fix...",
+        "fix_done": "Fix applied and application relaunched!",
+        "fix_failed": "Automatic fix failed: {err}",
+        "missing_fuse2_title": "AppImage Requires FUSE2 Library",
+        "missing_fuse2_desc": "“{app}” could not start because libfuse.so.2 is unavailable. We can launch it immediately using extract-and-run mode and update its launcher.",
+        "missing_fuse2_btn": "Fix & Launch Now",
+        "electron_sandbox_title": "Electron Sandbox Permission Conflict",
+        "electron_sandbox_desc": "“{app}” exited due to chrome-sandbox permissions inside the archive. We can relaunch it with --no-sandbox and update its shortcut.",
+        "electron_sandbox_btn": "Fix Shortcut & Launch",
+        "missing_lib_container_title": "Missing Shared Library in Container: {lib}",
+        "missing_lib_container_desc": "“{app}” requires “{lib}” inside container “{box}”. Sadeem can install the matching package inside the container and relaunch.",
+        "missing_lib_container_btn": "Install Library in Container",
+        "missing_lib_host_title": "Missing System Library: {lib}",
+        "missing_lib_host_desc": "“{app}” requires “{lib}” which is not present on the immutable Atomic host. Consider running it inside Sadeem Box or installing from Sadeem Store.",
+        "missing_lib_host_btn": "Open Sadeem Store",
+        "missing_bottles_title": "Bottles Runtime Not Installed",
+        "missing_bottles_desc": "Running “{app}” requires Bottles. You can install it with one click.",
+        "missing_bottles_btn": "Install Bottles Now",
+        "missing_gearlever_title": "Gear Lever Not Installed",
+        "missing_gearlever_desc": "AppImage management uses Gear Lever. You can install it with one click.",
+        "missing_gearlever_btn": "Install Gear Lever Now",
+        "permission_title": "Application Binary Is Not Executable",
+        "permission_desc": "“{app}” failed to start because the executable permission (+x) is missing. We can fix it and launch now.",
+        "permission_btn": "Fix Permission & Launch",
+        "cwd_title": "Application Working Directory Mismatch",
+        "cwd_desc": "“{app}” needs to be launched from inside its own installation folder to locate its bundled assets.",
+        "cwd_btn": "Fix Working Directory & Launch",
+        "generic_title": "“{app}” Stopped Unexpectedly",
+        "generic_desc": "The application exited immediately with status code {code}. Expand the technical log below for details.",
+    },
+}
+
+
+def _t(key: str, **kwargs: Any) -> str:
+    txt = STRINGS.get(LANG_CODE, STRINGS["en"]).get(key, STRINGS["en"].get(key, key))
+    if kwargs:
+        try:
+            return txt.format(**kwargs)
+        except Exception:
+            return txt
+    return txt
+
+
+_MISSING_LIB_RE = re.compile(
+    r"(?:error while loading shared libraries:\s*|cannot open shared object file.*?:\s*|dlopen\(\):\s*error loading\s+)"
+    r"([A-Za-z0-9_.+-]+\.so(?:\.[0-9]+)*)",
+    re.IGNORECASE,
+)
+
+
+def detect_container_from_command(command: str = "", desktop_file: str = "") -> str:
+    """Detect Distrobox container name from command string or .desktop Exec line."""
+    blob = command or ""
+    if desktop_file and os.path.isfile(desktop_file):
+        try:
+            with open(desktop_file, "r", encoding="utf-8", errors="replace") as f:
+                blob = blob + "\n" + f.read()
+        except OSError:
+            pass
+    m = re.search(r"distrobox(?:-enter|\s+enter)\s+(?:-[a-z]+\s+)*-n\s+([A-Za-z0-9._-]+)", blob)
+    if m:
+        return m.group(1)
+    m2 = re.search(r"distrobox\s+enter\s+(?:--no-workdir\s+)?([A-Za-z0-9._-]+)\s+--", blob)
+    if m2:
+        return m2.group(1)
+    return ""
+
+
+def diagnose_launch_failure(
+    log_text: str,
+    exit_code: int = 1,
+    *,
+    app_name: str = "Application",
+    exec_path: str = "",
+    command: str = "",
+    container: str = "",
+    desktop_file: str = "",
+) -> dict[str, Any]:
+    """Analyze crash stderr/stdout and return structured diagnosis + recommended fix action."""
+    text = str(log_text or "")
+    low = text.lower()
+    box = container.strip() or detect_container_from_command(command, desktop_file)
+
+    # 1. AppImage FUSE2 missing
+    if "libfuse.so.2" in low or "appimages require fuse" in low:
+        return {
+            "kind": "missing_fuse2",
+            "title": _t("missing_fuse2_title"),
+            "description": _t("missing_fuse2_desc", app=app_name),
+            "action_id": "relaunch_appimage_extract",
+            "action_label": _t("missing_fuse2_btn"),
+            "missing_lib": "libfuse.so.2",
+            "container": box,
+        }
+
+    # 2. Electron chrome-sandbox SUID issue
+    if "chrome-sandbox" in low or "suid sandbox helper binary" in low or "setuid_sandbox_host" in low:
+        return {
+            "kind": "electron_sandbox",
+            "title": _t("electron_sandbox_title"),
+            "description": _t("electron_sandbox_desc", app=app_name),
+            "action_id": "relaunch_no_sandbox",
+            "action_label": _t("electron_sandbox_btn"),
+            "missing_lib": "",
+            "container": box,
+        }
+
+    # 3. Missing shared library (.so)
+    m_lib = _MISSING_LIB_RE.search(text)
+    if m_lib:
+        lib_name = m_lib.group(1)
+        if box:
+            return {
+                "kind": "missing_lib_container",
+                "title": _t("missing_lib_container_title", lib=lib_name),
+                "description": _t("missing_lib_container_desc", app=app_name, lib=lib_name, box=box),
+                "action_id": "install_container_lib",
+                "action_label": _t("missing_lib_container_btn"),
+                "missing_lib": lib_name,
+                "container": box,
+            }
+        return {
+            "kind": "missing_lib_host",
+            "title": _t("missing_lib_host_title", lib=lib_name),
+            "description": _t("missing_lib_host_desc", app=app_name, lib=lib_name),
+            "action_id": "open_sadeem_store",
+            "action_label": _t("missing_lib_host_btn"),
+            "missing_lib": lib_name,
+            "container": "",
+        }
+
+    # 4. Missing Flatpak runtimes (Bottles / Gear Lever)
+    if "com.usebottles.bottles" in low or "bottles-cli: command not found" in low:
+        return {
+            "kind": "missing_bottles",
+            "title": _t("missing_bottles_title"),
+            "description": _t("missing_bottles_desc", app=app_name),
+            "action_id": "install_flatpak_bottles",
+            "action_label": _t("missing_bottles_btn"),
+            "missing_lib": "",
+            "container": "",
+        }
+    if "it.mijorus.gearlever" in low:
+        return {
+            "kind": "missing_gearlever",
+            "title": _t("missing_gearlever_title"),
+            "description": _t("missing_gearlever_desc", app=app_name),
+            "action_id": "install_flatpak_gearlever",
+            "action_label": _t("missing_gearlever_btn"),
+            "missing_lib": "",
+            "container": "",
+        }
+
+    # 5. Executable permission missing
+    if ("permission denied" in low or exit_code == 126) and exec_path and os.path.isfile(exec_path):
+        return {
+            "kind": "permission_denied",
+            "title": _t("permission_title"),
+            "description": _t("permission_desc", app=app_name),
+            "action_id": "fix_chmod_relaunch",
+            "action_label": _t("permission_btn"),
+            "missing_lib": "",
+            "container": box,
+        }
+
+    # 6. Working directory asset missing (e.g. Ventoy)
+    if ("ventoy.disk.img" in low or "no such file or directory" in low) and exec_path and os.path.isfile(exec_path):
+        app_dir = os.path.dirname(os.path.abspath(exec_path))
+        if os.path.isdir(app_dir) and "ventoy" in low:
+            return {
+                "kind": "missing_cwd",
+                "title": _t("cwd_title"),
+                "description": _t("cwd_desc", app=app_name),
+                "action_id": "relaunch_in_app_dir",
+                "action_label": _t("cwd_btn"),
+                "missing_lib": "",
+                "container": "",
+            }
+
+    return {
+        "kind": "generic_crash",
+        "title": _t("generic_title", app=app_name),
+        "description": _t("generic_desc", app=app_name, code=exit_code),
+        "action_id": "",
+        "action_label": "",
+        "missing_lib": "",
+        "container": box,
+    }
+
+
+def _patch_desktop_file(desktop_file: str, *, add_flag: str = "", set_path_dir: str = "", set_env: str = "") -> None:
+    if not desktop_file or not os.path.isfile(desktop_file):
+        return
+    try:
+        with open(desktop_file, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.readlines()
+    except OSError:
+        return
+
+    out: list[str] = []
+    has_path = False
+    for line in lines:
+        if line.startswith("Path="):
+            has_path = True
+            if set_path_dir:
+                out.append(f"Path={set_path_dir}\n")
+                continue
+        if line.startswith("Exec="):
+            val = line[len("Exec="):].rstrip("\r\n")
+            if set_env and set_env not in val:
+                val = f"/usr/bin/env {set_env} {val}"
+            if add_flag and add_flag not in val:
+                if " %U" in val:
+                    val = val.replace(" %U", f" {add_flag} %U", 1)
+                elif " %u" in val:
+                    val = val.replace(" %u", f" {add_flag} %u", 1)
+                else:
+                    val = f"{val} {add_flag}"
+            out.append(f"Exec={val}\n")
+            continue
+        out.append(line)
+
+    if set_path_dir and not has_path:
+        out.append(f"Path={set_path_dir}\n")
+
+    try:
+        with open(desktop_file, "w", encoding="utf-8") as f:
+            f.writelines(out)
+    except OSError:
+        pass
+
+
+def execute_repair_action(
+    diagnosis: dict[str, Any],
+    *,
+    exec_path: str = "",
+    command: str = "",
+    desktop_file: str = "",
+) -> tuple[bool, str]:
+    """Execute the recommended one-click repair action and relaunch the app when possible."""
+    action = str(diagnosis.get("action_id") or "")
+    target_bin = exec_path.strip()
+    if not target_bin and command.strip():
+        try:
+            parts = shlex.split(command.strip())
+            if parts:
+                target_bin = parts[0]
+        except Exception:
+            target_bin = command.strip().split()[0]
+
+    cwd = os.path.dirname(os.path.abspath(target_bin)) if (target_bin and os.path.exists(target_bin)) else None
+
+    if action == "relaunch_appimage_extract":
+        if desktop_file:
+            _patch_desktop_file(desktop_file, set_env="APPIMAGE_EXTRACT_AND_RUN=1")
+        if target_bin and os.path.exists(target_bin):
+            env = os.environ.copy()
+            env["APPIMAGE_EXTRACT_AND_RUN"] = "1"
+            subprocess.Popen(
+                [target_bin],
+                cwd=cwd,
+                env=env,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True, _t("fix_done")
+        return False, "Missing AppImage path"
+
+    if action == "relaunch_no_sandbox":
+        if desktop_file:
+            _patch_desktop_file(desktop_file, add_flag="--no-sandbox")
+        if target_bin and os.path.exists(target_bin):
+            subprocess.Popen(
+                [target_bin, "--no-sandbox"],
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True, _t("fix_done")
+        return False, "Missing executable path"
+
+    if action == "fix_chmod_relaunch":
+        if target_bin and os.path.isfile(target_bin):
+            os.chmod(target_bin, 0o755)
+            subprocess.Popen(
+                [target_bin],
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True, _t("fix_done")
+        return False, "Binary not found"
+
+    if action == "relaunch_in_app_dir":
+        if cwd:
+            if desktop_file:
+                _patch_desktop_file(desktop_file, set_path_dir=cwd)
+            subprocess.Popen(
+                [target_bin],
+                cwd=cwd,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True, _t("fix_done")
+        return False, "App directory not found"
+
+    if action == "install_container_lib":
+        box = str(diagnosis.get("container") or "").strip()
+        lib = str(diagnosis.get("missing_lib") or "").strip()
+        if not box or not lib or not shutil.which("distrobox"):
+            return False, "Container or distrobox unavailable"
+        is_deb = "deb" in box.lower() or "ubuntu" in box.lower()
+        if is_deb:
+            cmd = [
+                "distrobox", "enter", "--no-workdir", box, "--",
+                "sudo", "bash", "-c",
+                f'apt-get update && apt-get install -y "$(dpkg -S {shlex.quote(lib)} 2>/dev/null | head -n1 | cut -d: -f1 || echo {shlex.quote(lib.split(".so")[0])})"',
+            ]
+        else:
+            cmd = [
+                "distrobox", "enter", "--no-workdir", box, "--",
+                "sudo", "dnf", "install", "-y", f"*/{lib}",
+            ]
+        res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, check=False)
+        if res.returncode != 0:
+            err = (res.stderr or res.stdout or f"exit {res.returncode}").strip().splitlines()[-1]
+            return False, err
+        if command.strip():
+            subprocess.Popen(
+                shlex.split(command.strip()),
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+        return True, _t("fix_done")
+
+    if action in ("install_flatpak_bottles", "install_flatpak_gearlever"):
+        fp_id = "com.usebottles.bottles" if action == "install_flatpak_bottles" else "it.mijorus.gearlever"
+        if not shutil.which("flatpak"):
+            return False, "flatpak unavailable"
+        res = subprocess.run(
+            ["flatpak", "install", "-y", "--noninteractive", "flathub", fp_id],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0:
+            return False, (res.stderr or res.stdout or f"exit {res.returncode}").strip()
+        return True, _t("fix_done")
+
+    if action == "open_sadeem_store":
+        if shutil.which("sadeem-store"):
+            subprocess.Popen(
+                ["sadeem-store"],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return True, _t("fix_done")
+        return False, "sadeem-store not found"
+
+    return False, "No automatic repair available"
+
+
+def _run_gui(args: argparse.Namespace, log_text: str, diagnosis: dict[str, Any]) -> int:
+    import gi
+
+    gi.require_version("Gtk", "4.0")
+    gi.require_version("Adw", "1")
+    from gi.repository import Adw, Gdk, GLib, Gtk
+
+    class AppDoctorWindow(Adw.ApplicationWindow):
+        def __init__(self, app: Adw.Application) -> None:
+            super().__init__(application=app, title=_t("window_title"))
+            self.set_default_size(500, 360)
+            self.set_resizable(False)
+            self._busy = False
+            self._apply_css()
+
+            self._toast_overlay = Adw.ToastOverlay()
+            tv = Adw.ToolbarView()
+            self._toast_overlay.set_child(tv)
+            self.set_content(self._toast_overlay)
+
+            hb = Adw.HeaderBar()
+            hb.set_title_widget(Adw.WindowTitle(title=_t("window_title")))
+            tv.add_top_bar(hb)
+
+            root = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL,
+                spacing=14,
+                margin_top=18,
+                margin_bottom=20,
+                margin_start=24,
+                margin_end=24,
+            )
+            tv.set_content(root)
+
+            badge = Gtk.Box(halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+            badge.set_size_request(64, 64)
+            badge.add_css_class("sadeem-doctor-badge")
+            ic = Gtk.Image.new_from_icon_name("dialog-warning-symbolic")
+            ic.set_pixel_size(32)
+            ic.set_hexpand(True)
+            ic.set_vexpand(True)
+            badge.append(ic)
+            root.append(badge)
+
+            title_lbl = Gtk.Label(label=diagnosis["title"])
+            title_lbl.add_css_class("title-3")
+            title_lbl.set_wrap(True)
+            title_lbl.set_justify(Gtk.Justification.CENTER)
+            root.append(title_lbl)
+
+            desc_lbl = Gtk.Label(label=diagnosis["description"])
+            desc_lbl.add_css_class("body")
+            desc_lbl.add_css_class("dim-label")
+            desc_lbl.set_wrap(True)
+            desc_lbl.set_justify(Gtk.Justification.CENTER)
+            root.append(desc_lbl)
+
+            status_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8, halign=Gtk.Align.CENTER)
+            self._spinner = Gtk.Spinner()
+            self._spinner.set_visible(False)
+            self._status_lbl = Gtk.Label(label="")
+            self._status_lbl.set_wrap(True)
+            self._status_lbl.set_visible(False)
+            status_row.append(self._spinner)
+            status_row.append(self._status_lbl)
+            root.append(status_row)
+
+            if log_text.strip():
+                exp_grp = Adw.PreferencesGroup()
+                exp = Adw.ExpanderRow(title=_t("details_title"))
+                sc = Gtk.ScrolledWindow()
+                sc.set_min_content_height(100)
+                sc.set_max_content_height(150)
+                tview = Gtk.TextView()
+                tview.set_editable(False)
+                tview.set_cursor_visible(False)
+                tview.set_wrap_mode(Gtk.WrapMode.WORD_CHAR)
+                tview.add_css_class("monospace")
+                tview.get_buffer().set_text(log_text.strip()[-4000:])
+                sc.set_child(tview)
+                exp.add_row(sc)
+                exp_grp.add(exp)
+                root.append(exp_grp)
+
+            btn_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10, halign=Gtk.Align.CENTER, margin_top=6)
+            self._close_btn = Gtk.Button(label=_t("btn_close"))
+            self._close_btn.add_css_class("sadeem-secondary-btn")
+            self._close_btn.connect("clicked", lambda _b: self.close())
+            btn_box.append(self._close_btn)
+
+            if log_text.strip():
+                copy_btn = Gtk.Button(label=_t("btn_copy"))
+                copy_btn.add_css_class("sadeem-secondary-btn")
+                copy_btn.connect("clicked", self._on_copy)
+                btn_box.append(copy_btn)
+
+            self._fix_btn = None
+            if diagnosis.get("action_id") and diagnosis.get("action_label"):
+                self._fix_btn = Gtk.Button(label=diagnosis["action_label"])
+                self._fix_btn.add_css_class("sadeem-primary-btn")
+                self._fix_btn.connect("clicked", self._on_fix)
+                btn_box.append(self._fix_btn)
+            root.append(btn_box)
+
+        def _apply_css(self) -> None:
+            css = """
+            .sadeem-doctor-badge {
+                background-color: alpha(@warning_color, 0.14);
+                color: @warning_color;
+                border: 1px solid alpha(@warning_color, 0.30);
+                border-radius: 9999px;
+            }
+            .sadeem-primary-btn {
+                background-color: @accent_bg_color;
+                color: @accent_fg_color;
+                font-weight: 700;
+                border-radius: 9999px;
+                min-height: 36px;
+                min-width: 100px;
+                padding: 6px 20px;
+            }
+            .sadeem-secondary-btn {
+                background-color: alpha(currentColor, 0.09);
+                color: @window_fg_color;
+                font-weight: 600;
+                border-radius: 9999px;
+                min-height: 36px;
+                min-width: 96px;
+                padding: 6px 18px;
+                border: 1px solid alpha(currentColor, 0.14);
+            }
+            """
+            prov = Gtk.CssProvider()
+            prov.load_from_string(css)
+            disp = Gdk.Display.get_default()
+            if disp:
+                Gtk.StyleContext.add_provider_for_display(disp, prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+
+        def _on_copy(self, _btn: Gtk.Button) -> None:
+            disp = Gdk.Display.get_default()
+            if disp:
+                disp.get_clipboard().set(log_text.strip())
+                self._toast_overlay.add_toast(Adw.Toast.new(_t("copied_toast")))
+
+        def _on_fix(self, _btn: Gtk.Button) -> None:
+            if self._busy:
+                return
+            self._busy = True
+            if self._fix_btn:
+                self._fix_btn.set_sensitive(False)
+            self._close_btn.set_sensitive(False)
+            self._spinner.set_visible(True)
+            self._spinner.start()
+            self._status_lbl.set_text(_t("fixing"))
+            self._status_lbl.set_visible(True)
+
+            def _worker() -> None:
+                ok, msg = execute_repair_action(
+                    diagnosis,
+                    exec_path=args.exec_path or "",
+                    command=args.command or "",
+                    desktop_file=args.desktop_file or "",
+                )
+                GLib.idle_add(self._on_fix_done, ok, msg)
+
+            threading.Thread(target=_worker, daemon=True).start()
+
+        def _on_fix_done(self, ok: bool, msg: str) -> bool:
+            self._busy = False
+            self._spinner.stop()
+            self._spinner.set_visible(False)
+            self._close_btn.set_sensitive(True)
+            if ok:
+                self._status_lbl.set_text(msg)
+                self._toast_overlay.add_toast(Adw.Toast.new(msg))
+                GLib.timeout_add(1100, lambda: (self.close(), False)[1])
+            else:
+                self._status_lbl.set_text(_t("fix_failed", err=msg))
+                if self._fix_btn:
+                    self._fix_btn.set_sensitive(True)
+            return False
+
+    class DoctorApp(Adw.Application):
+        def __init__(self) -> None:
+            super().__init__(application_id="org.sadeem.AppDoctor")
+
+        def do_activate(self) -> None:
+            if LANG_CODE in ("ar", "ur"):
+                Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL)
+            win = AppDoctorWindow(self)
+            win.present()
+
+    return DoctorApp().run([])
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = argparse.ArgumentParser(description="Sadeem App Doctor — crash & missing-dependency repair helper")
+    parser.add_argument("--app-name", default="Application")
+    parser.add_argument("--exec-path", default="")
+    parser.add_argument("--command", default="")
+    parser.add_argument("--desktop-file", default="")
+    parser.add_argument("--container", default="")
+    parser.add_argument("--exit-code", type=int, default=1)
+    parser.add_argument("--log-file", default="")
+    parser.add_argument("--error-text", default="")
+    parser.add_argument("--diagnose-only", action="store_true")
+    args = parser.parse_args(argv)
+
+    log_text = args.error_text or ""
+    if args.log_file and os.path.isfile(args.log_file):
+        try:
+            with open(args.log_file, "r", encoding="utf-8", errors="replace") as f:
+                file_txt = f.read(65536)
+            log_text = (file_txt + "\n" + log_text).strip() if log_text else file_txt
+        except OSError:
+            pass
+
+    diag = diagnose_launch_failure(
+        log_text,
+        exit_code=args.exit_code,
+        app_name=args.app_name,
+        exec_path=args.exec_path,
+        command=args.command,
+        container=args.container,
+        desktop_file=args.desktop_file,
+    )
+    if args.diagnose_only:
+        import json
+
+        print(json.dumps(diag, ensure_ascii=False))
+        return 0
+    return _run_gui(args, log_text, diag)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

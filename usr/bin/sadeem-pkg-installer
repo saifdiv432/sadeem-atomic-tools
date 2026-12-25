@@ -350,8 +350,10 @@ TRANSLATIONS = {
         "btn_launch": "Open App",
         "pkg_type_rpm": "RPM Package (Fedora Sandbox)",
         "pkg_type_deb": "Debian / Ubuntu Package (.deb)",
+        "pkg_type_flatpak": "Flatpak Package (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Portable AppImage (.AppImage)",
         "pkg_type_unknown": "Unknown Package Format",
-        "status_ready": "Ready to install this package into an isolated sandbox.",
+        "status_ready": "Ready to install this package cleanly on Sadeem OS.",
         "status_init_box": "Preparing sandbox container ({box})...",
         "status_installing": "Installing package and resolving dependencies...",
         "status_exporting": "Adding application to desktop menu...",
@@ -360,7 +362,7 @@ TRANSLATIONS = {
         "status_export_failed": "Package installed, but adding its menu shortcut failed: {error}",
         "status_error": "Installation failed: {error}",
         "err_no_file": "No package file provided or file does not exist.",
-        "err_unsupported": "Unsupported file type. Only .rpm and .deb files are supported.",
+        "err_unsupported": "Unsupported file type. Supported formats: .rpm, .deb, .flatpak, .flatpakref, and .AppImage.",
     },
     "ar": {
         "app_title": "مثبّت حزم سديم",
@@ -370,8 +372,10 @@ TRANSLATIONS = {
         "btn_launch": "فتح التطبيق",
         "pkg_type_rpm": "حزمة RPM (حاوية فيدورا)",
         "pkg_type_deb": "حزمة دبيان / أوبونتو (.deb)",
+        "pkg_type_flatpak": "حزمة فلاتباك (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "تطبيق محمول (.AppImage)",
         "pkg_type_unknown": "صيغة حزمة غير معروفة",
-        "status_ready": "الحزمة جاهزة للتثبيت داخل حاوية آمنة ومعزولة.",
+        "status_ready": "الحزمة جاهزة للتثبيت النظيف والآمن على سديم.",
         "status_init_box": "جارٍ إعداد وتهيئة الحاوية المعزولة ({box})...",
         "status_installing": "جارٍ تثبيت الحزمة واستيفاء الاعتماديات...",
         "status_exporting": "جارٍ إضافة التطبيق إلى قائمة البرامج...",
@@ -380,7 +384,7 @@ TRANSLATIONS = {
         "status_export_failed": "تم تثبيت الحزمة، لكن تعذّر إضافة اختصارها إلى القائمة: {error}",
         "status_error": "فشل التثبيت: {error}",
         "err_no_file": "لم يتم تحديد ملف حزمة أو أن الملف غير موجود.",
-        "err_unsupported": "صيغة غير مدعومة. يدعم المثبت ملفات .rpm و .deb فقط.",
+        "err_unsupported": "صيغة غير مدعومة. الصيغ المدعومة: .rpm و .deb و .flatpak و .flatpakref و .AppImage.",
     },
     "fr": {
         "app_title": "Installateur de paquets Sadeem",
@@ -390,6 +394,8 @@ TRANSLATIONS = {
         "btn_launch": "Ouvrir l'application",
         "pkg_type_rpm": "Paquet RPM (Sandbox Fedora)",
         "pkg_type_deb": "Paquet Debian / Ubuntu (.deb)",
+        "pkg_type_flatpak": "Paquet Flatpak (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Application portable (.AppImage)",
         "pkg_type_unknown": "Format de paquet inconnu",
         "status_ready": "Prêt à installer ce paquet dans un bac à sable isolé.",
         "status_init_box": "Préparation du conteneur ({box})...",
@@ -410,6 +416,8 @@ TRANSLATIONS = {
         "btn_launch": "Abrir aplicación",
         "pkg_type_rpm": "Paquete RPM (Sandbox Fedora)",
         "pkg_type_deb": "Paquete Debian / Ubuntu (.deb)",
+        "pkg_type_flatpak": "Paquete Flatpak (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Aplicación portátil (.AppImage)",
         "pkg_type_unknown": "Formato de paquete desconocido",
         "status_ready": "Listo para instalar este paquete en un entorno aislado.",
         "status_init_box": "Preparando el contenedor ({box})...",
@@ -430,6 +438,8 @@ TRANSLATIONS = {
         "btn_launch": "App öffnen",
         "pkg_type_rpm": "RPM-Paket (Fedora-Sandbox)",
         "pkg_type_deb": "Debian- / Ubuntu-Paket (.deb)",
+        "pkg_type_flatpak": "Flatpak-Paket (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Portables AppImage (.AppImage)",
         "pkg_type_unknown": "Unbekanntes Paketformat",
         "status_ready": "Bereit zur Installation dieses Pakets in einer Sandbox.",
         "status_init_box": "Sandbox-Container wird vorbereitet ({box})...",
@@ -450,6 +460,8 @@ TRANSLATIONS = {
         "btn_launch": "Uygulamayı Aç",
         "pkg_type_rpm": "RPM Paketi (Fedora Korumalı Alanı)",
         "pkg_type_deb": "Debian / Ubuntu Paketi (.deb)",
+        "pkg_type_flatpak": "Flatpak Paketi (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Taşınabilir AppImage (.AppImage)",
         "pkg_type_unknown": "Bilinmeyen Paket Biçimi",
         "status_ready": "Bu paket yalıtılmış bir alana yüklenmeye hazır.",
         "status_init_box": "Korumalı alan kapsayıcısı hazırlanıyor ({box})...",
@@ -470,6 +482,8 @@ TRANSLATIONS = {
         "btn_launch": "Открыть приложение",
         "pkg_type_rpm": "Пакет RPM (Песочница Fedora)",
         "pkg_type_deb": "Пакет Debian / Ubuntu (.deb)",
+        "pkg_type_flatpak": "Пакет Flatpak (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Портативный AppImage (.AppImage)",
         "pkg_type_unknown": "Неизвестный формат пакета",
         "status_ready": "Готово к установке пакета в изолированную песочницу.",
         "status_init_box": "Подготовка контейнера ({box})...",
@@ -490,6 +504,8 @@ TRANSLATIONS = {
         "btn_launch": "Abrir aplicação",
         "pkg_type_rpm": "Pacote RPM (Sandbox Fedora)",
         "pkg_type_deb": "Pacote Debian / Ubuntu (.deb)",
+        "pkg_type_flatpak": "Pacote Flatpak (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Aplicação portátil (.AppImage)",
         "pkg_type_unknown": "Formato de pacote desconhecido",
         "status_ready": "Pronto para instalar este pacote numa sandbox isolada.",
         "status_init_box": "A preparar contentor ({box})...",
@@ -510,6 +526,8 @@ TRANSLATIONS = {
         "btn_launch": "Apri applicazione",
         "pkg_type_rpm": "Pacchetto RPM (Sandbox Fedora)",
         "pkg_type_deb": "Pacchetto Debian / Ubuntu (.deb)",
+        "pkg_type_flatpak": "Pacchetto Flatpak (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Applicazione portatile (.AppImage)",
         "pkg_type_unknown": "Formato pacchetto sconosciuto",
         "status_ready": "Pronto per installare questo pacchetto in una sandbox isolata.",
         "status_init_box": "Preparazione del contenitore ({box})...",
@@ -530,6 +548,8 @@ TRANSLATIONS = {
         "btn_launch": "打开应用",
         "pkg_type_rpm": "RPM 软件包 (Fedora 沙箱)",
         "pkg_type_deb": "Debian / Ubuntu 软件包 (.deb)",
+        "pkg_type_flatpak": "Flatpak 软件包 (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "便携应用 (.AppImage)",
         "pkg_type_unknown": "未知的软件包格式",
         "status_ready": "准备将此软件包安装到隔离沙箱中。",
         "status_init_box": "正在准备沙箱容器 ({box})...",
@@ -659,17 +679,20 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
         )
         self.cancel_btn = Gtk.Button(label=_t("btn_cancel"))
         self.cancel_btn.set_size_request(110, 36)
+        self.cancel_btn.add_css_class("pill")
         self.cancel_btn.connect("clicked", lambda b: self.close())
         btn_box.append(self.cancel_btn)
 
         self.install_btn = Gtk.Button(label=_t("btn_install"))
         self.install_btn.set_size_request(130, 36)
+        self.install_btn.add_css_class("pill")
         self.install_btn.add_css_class("suggested-action")
         self.install_btn.connect("clicked", self.on_install_clicked)
         btn_box.append(self.install_btn)
 
         self.launch_btn = Gtk.Button(label=_t("btn_launch"))
         self.launch_btn.set_size_request(130, 36)
+        self.launch_btn.add_css_class("pill")
         self.launch_btn.add_css_class("suggested-action")
         self.launch_btn.set_visible(False)
         self.launch_btn.connect("clicked", self._on_launch_clicked)
@@ -680,8 +703,14 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
 
     def apply_custom_css(self):
         css = """
-        button {
-            border-radius: 10px;
+        button.pill {
+            border-radius: 9999px;
+            min-height: 36px;
+            padding: 6px 20px;
+            font-weight: 600;
+        }
+        button.pill.suggested-action {
+            font-weight: 700;
         }
         .icon-badge {
             background-color: alpha(@accent_bg_color, 0.14);
@@ -754,6 +783,10 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             pkg_type_str = _t("pkg_type_rpm")
         elif lower.endswith(".deb"):
             pkg_type_str = _t("pkg_type_deb")
+        elif lower.endswith((".flatpak", ".flatpakref")):
+            pkg_type_str = _t("pkg_type_flatpak")
+        elif lower.endswith(".appimage"):
+            pkg_type_str = _t("pkg_type_appimage")
         else:
             pkg_type_str = _t("pkg_type_unknown")
             self.install_btn.set_sensitive(False)
@@ -844,11 +877,107 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             self.install_btn.set_sensitive(True)
             self.cancel_btn.set_sensitive(True)
 
+    def _install_flatpak_file(self, abs_pkg_path):
+        GLib.idle_add(self._update_status, _t("status_installing"))
+        if not shutil.which("flatpak"):
+            GLib.idle_add(self._on_finished, False, "flatpak command not found")
+            return
+        res = subprocess.run(
+            ["flatpak", "install", "--user", "-y", "--noninteractive", "--", abs_pkg_path],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if res.returncode != 0:
+            res = subprocess.run(
+                ["flatpak", "install", "--system", "-y", "--noninteractive", "--", abs_pkg_path],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+        if res.returncode != 0:
+            raw_err = (res.stderr or res.stdout or f"exit {res.returncode}").strip()
+            lines = raw_err.splitlines()
+            GLib.idle_add(self._on_finished, False, "\n".join(lines[-5:]))
+            return
+        GLib.idle_add(self._on_finished, True, _t("status_success"), [])
+
+    def _install_appimage_file(self, abs_pkg_path):
+        """Install an AppImage offline/directly into ~/.local/share/sadeem-store/apps with FUSE2+Doctor wrapper."""
+        GLib.idle_add(self._update_status, _t("status_installing"))
+        base = os.path.basename(abs_pkg_path)
+        stem = re.sub(r"\.appimage$", "", base, flags=re.IGNORECASE)
+        slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", stem).strip("-").lower() or "appimage-app"
+        app_dir = os.path.expanduser(os.path.join("~/.local/share/sadeem-store/apps", slug))
+        apps_dir = os.path.expanduser("~/.local/share/applications")
+        try:
+            os.makedirs(app_dir, exist_ok=True)
+            os.makedirs(apps_dir, exist_ok=True)
+            dest_bin = os.path.join(app_dir, base)
+            if os.path.abspath(abs_pkg_path) != os.path.abspath(dest_bin):
+                shutil.copy2(abs_pkg_path, dest_bin)
+            os.chmod(dest_bin, 0o755)
+            wrapper = os.path.join(app_dir, "sadeem-launch.sh")
+            q_bin = "'" + dest_bin.replace("'", "'\"'\"'") + "'"
+            q_name = "'" + stem.replace("'", "'\"'\"'") + "'"
+            desktop_path = os.path.join(apps_dir, f"sadeem-store-{slug}.desktop")
+            q_desk = "'" + desktop_path.replace("'", "'\"'\"'") + "'"
+            wrapper_src = (
+                "#!/bin/sh\n"
+                f"cd '{app_dir}' || true\n"
+                "if [ ! -e /usr/lib64/libfuse.so.2 ] && [ ! -e /usr/lib/libfuse.so.2 ] && [ ! -e /usr/lib/x86_64-linux-gnu/libfuse.so.2 ]; then\n"
+                "    export APPIMAGE_EXTRACT_AND_RUN=1\n"
+                "fi\n"
+                "LOGF=$(mktemp /tmp/sadeem-app-err.XXXXXX 2>/dev/null || echo /tmp/sadeem-app-err.log)\n"
+                "T0=$(date +%s)\n"
+                f"{q_bin} \"$@\" 2>\"$LOGF\"\n"
+                "RC=$?\n"
+                "T1=$(date +%s)\n"
+                "if [ \"$RC\" -ne 0 ] && [ $((T1 - T0)) -le 5 ] && [ -x /usr/bin/sadeem-app-doctor ]; then\n"
+                f"    /usr/bin/sadeem-app-doctor --app-name {q_name} --exec-path {q_bin} --desktop-file {q_desk} --exit-code \"$RC\" --log-file \"$LOGF\" &\n"
+                "else\n"
+                "    rm -f \"$LOGF\" 2>/dev/null || true\n"
+                "fi\n"
+                "exit $RC\n"
+            )
+            with open(wrapper, "w", encoding="utf-8") as wf:
+                wf.write(wrapper_src)
+            os.chmod(wrapper, 0o755)
+            desktop_txt = (
+                "[Desktop Entry]\n"
+                "Type=Application\n"
+                f"Name={stem}\n"
+                f"Path={app_dir}\n"
+                f'Exec="{wrapper}" %U\n'
+                "Icon=application-x-executable\n"
+                "Terminal=false\n"
+                "Categories=Utility;\n"
+                "StartupNotify=true\n"
+            )
+            with open(desktop_path, "w", encoding="utf-8") as df:
+                df.write(desktop_txt)
+            if shutil.which("update-desktop-database"):
+                subprocess.run(["update-desktop-database", apps_dir], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8, check=False)
+            GLib.idle_add(self._on_finished, True, _t("status_success"), [desktop_path])
+        except Exception as exc:
+            GLib.idle_add(self._on_finished, False, str(exc))
+
     def _run_install_thread(self):
         abs_pkg_path = self.pkg_path
         lower = abs_pkg_path.lower()
         is_rpm = lower.endswith(".rpm")
         is_deb = lower.endswith(".deb")
+        is_flatpak = lower.endswith((".flatpak", ".flatpakref"))
+        is_appimage = lower.endswith(".appimage")
+
+        if is_flatpak:
+            self._install_flatpak_file(abs_pkg_path)
+            return
+        if is_appimage:
+            self._install_appimage_file(abs_pkg_path)
+            return
 
         if is_rpm:
             box_name = "sadeem-box"
@@ -860,12 +989,15 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             GLib.idle_add(self._on_finished, False, _t("err_unsupported"))
             return
 
-        # 1. Check if container exists, create if not
+        # 1. Check if container exists, create if not (with --nvidia on NVIDIA GPUs)
         GLib.idle_add(self._update_status, _t("status_init_box").format(box=box_name))
         try:
             if not _distrobox_container_exists(box_name):
+                create_cmd = ["distrobox", "create", "--name", box_name, "--image", image_name, "--yes"]
+                if os.path.exists("/sys/module/nvidia"):
+                    create_cmd.append("--nvidia")
                 cr_res = subprocess.run(
-                    ["distrobox", "create", "--name", box_name, "--image", image_name, "--yes"],
+                    create_cmd,
                     stdin=subprocess.DEVNULL,
                     capture_output=True,
                     text=True,
@@ -895,7 +1027,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
                 install_cmd = [
                     "distrobox", "enter", box_name, "--",
                     "sudo", "bash", "-c",
-                    'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y "$1"',
+                    'apt-get update && (DEBIAN_FRONTEND=noninteractive apt-get install -y "$1" || DEBIAN_FRONTEND=noninteractive apt-get install -f -y)',
                     "_", abs_pkg_path
                 ]
 

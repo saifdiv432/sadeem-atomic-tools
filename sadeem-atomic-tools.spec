@@ -1,5 +1,5 @@
 Name:           sadeem-atomic-tools
-Version:        %{?pkg_version}%{!?pkg_version:1.0.6}
+Version:        %{?pkg_version}%{!?pkg_version:1.0.7}
 Release:        1
 Summary:        Sadeem Atomic Tools — Shared Fedora Atomic System, Flatpak, Sandbox & Windows Utilities
 License:        GPL-3.0-or-later
@@ -39,6 +39,7 @@ for b in \
   sadeem-windows-exe-handler \
   sadeem-init-sandbox \
   sadeem-pkg-installer \
+  sadeem-app-doctor \
   sadeem-uninstaller \
   sadeem-updater \
   sadeem-housekeeping \
@@ -79,6 +80,7 @@ ln -sfn ../sadeem-housekeeping.timer %{buildroot}%{_prefix}/lib/systemd/user/tim
 %attr(0755,root,root) %{_bindir}/sadeem-windows-exe-handler
 %attr(0755,root,root) %{_bindir}/sadeem-init-sandbox
 %attr(0755,root,root) %{_bindir}/sadeem-pkg-installer
+%attr(0755,root,root) %{_bindir}/sadeem-app-doctor
 %attr(0755,root,root) %{_bindir}/sadeem-uninstaller
 %attr(0755,root,root) %{_bindir}/sadeem-updater
 %attr(0755,root,root) %{_bindir}/sadeem-housekeeping

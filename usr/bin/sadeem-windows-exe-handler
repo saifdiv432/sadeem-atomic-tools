@@ -1044,15 +1044,26 @@ def create_runner_window_class():
 
         def _apply_css(self):
             css = """
+            button.pill {
+                border-radius: 9999px;
+                min-height: 36px;
+                padding: 6px 20px;
+                font-weight: 600;
+            }
+            button.pill.suggested-action {
+                font-weight: 700;
+            }
             .sadeem-badge {
-                background-color: alpha(#7a1c33, 0.12);
-                border: 1px solid alpha(#7a1c33, 0.30);
+                background-color: alpha(@accent_bg_color, 0.14);
+                border: 1px solid alpha(@accent_bg_color, 0.30);
+                color: @accent_color;
                 border-radius: 9999px;
                 padding: 16px;
             }
             .sadeem-error-badge {
-                background-color: alpha(#c01c28, 0.12);
-                border: 1px solid alpha(#c01c28, 0.30);
+                background-color: alpha(#e01b24, 0.14);
+                border: 1px solid alpha(#e01b24, 0.30);
+                color: @error_color;
                 border-radius: 9999px;
                 padding: 16px;
             }
@@ -1154,6 +1165,7 @@ def create_runner_window_class():
 
             # Cancel button
             self.cancel_btn = Gtk.Button(label=_t("btn_cancel"))
+            self.cancel_btn.add_css_class("pill")
             self.cancel_btn.set_halign(Gtk.Align.CENTER)
             self.cancel_btn.set_size_request(120, 36)
             self.cancel_btn.set_margin_top(8)
@@ -1230,21 +1242,25 @@ def create_runner_window_class():
             )
 
             self.btn_install_bottles = Gtk.Button(label=_t("btn_install_bottles"))
+            self.btn_install_bottles.add_css_class("pill")
             self.btn_install_bottles.add_css_class("suggested-action")
             self.btn_install_bottles.connect("clicked", self._on_install_bottles_clicked)
             self.btn_install_bottles.set_visible(False)
             self.error_btn_box.append(self.btn_install_bottles)
 
             self.btn_open_bottles = Gtk.Button(label=_t("btn_open_bottles"))
+            self.btn_open_bottles.add_css_class("pill")
             self.btn_open_bottles.connect("clicked", self._on_open_bottles_clicked)
             self.error_btn_box.append(self.btn_open_bottles)
 
             self.btn_open_welcome = Gtk.Button(label=_t("btn_open_welcome"))
+            self.btn_open_welcome.add_css_class("pill")
             self.btn_open_welcome.connect("clicked", self._on_open_welcome_clicked)
             self.btn_open_welcome.set_visible(False)
             self.error_btn_box.append(self.btn_open_welcome)
 
             self.btn_close = Gtk.Button(label=_t("btn_close"))
+            self.btn_close.add_css_class("pill")
             self.btn_close.add_css_class("suggested-action")
             self.btn_close.connect("clicked", lambda b: self.close())
             self.error_btn_box.append(self.btn_close)

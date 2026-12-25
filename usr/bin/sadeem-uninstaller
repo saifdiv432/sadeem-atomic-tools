@@ -552,6 +552,7 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         kctrl = Gtk.EventControllerKey()
         kctrl.connect("key-pressed", self._on_key_pressed)
         self.add_controller(kctrl)
+        self._apply_css()
 
         # Main Layout Box
         main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
@@ -616,6 +617,7 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
             self.content_box.append(status_page)
 
             close_btn = Gtk.Button(label=_t("btn_close"))
+            close_btn.add_css_class("pill")
             close_btn.set_halign(Gtk.Align.CENTER)
             close_btn.connect("clicked", lambda b: self.close())
             self.content_box.append(close_btn)
@@ -656,17 +658,47 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         self.btn_box.set_margin_top(12)
 
         self.cancel_btn = Gtk.Button(label=_t("btn_cancel"))
-        self.cancel_btn.set_size_request(120, -1)
+        self.cancel_btn.set_size_request(120, 36)
+        self.cancel_btn.add_css_class("pill")
         self.cancel_btn.connect("clicked", lambda b: self.close())
         self.btn_box.append(self.cancel_btn)
 
         self.uninstall_btn = Gtk.Button(label=_t("btn_uninstall"))
-        self.uninstall_btn.set_size_request(140, -1)
-        self.uninstall_btn.add_css_class("destructive-action")
+        self.uninstall_btn.set_size_request(140, 36)
+        self.uninstall_btn.add_css_class("pill")
+        self.uninstall_btn.add_css_class("sadeem-destructive-btn")
         self.uninstall_btn.connect("clicked", self.on_start_uninstall)
         self.btn_box.append(self.uninstall_btn)
 
         self.content_box.append(self.btn_box)
+
+    def _apply_css(self):
+        css = """
+        button.pill {
+            border-radius: 9999px;
+            min-height: 36px;
+            padding: 6px 20px;
+            font-weight: 600;
+        }
+        button.sadeem-destructive-btn {
+            background-color: alpha(#e01b24, 0.14);
+            color: @error_color;
+            border: 1px solid alpha(#e01b24, 0.28);
+            font-weight: 700;
+        }
+        button.sadeem-destructive-btn:hover {
+            background-color: alpha(#e01b24, 0.24);
+            border-color: alpha(#e01b24, 0.42);
+        }
+        """
+        try:
+            prov = Gtk.CssProvider()
+            prov.load_from_string(css)
+            disp = Gdk.Display.get_default() if "Gdk" in globals() else Gtk.Widget.get_display(self)
+            if disp is not None:
+                Gtk.StyleContext.add_provider_for_display(disp, prov, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
+        except Exception:
+            pass
 
     def _on_key_pressed(self, _ctrl, keyval, _keycode, _state):
         if keyval == Gdk.KEY_Escape and not self._is_uninstalling:
@@ -876,7 +908,8 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
 
             self.cancel_btn.set_visible(False)
             done_btn = Gtk.Button(label=_t("btn_done"))
-            done_btn.set_size_request(140, -1)
+            done_btn.set_size_request(140, 36)
+            done_btn.add_css_class("pill")
             done_btn.add_css_class("suggested-action")
             done_btn.connect("clicked", lambda b: self.close())
             self.btn_box.append(done_btn)
