@@ -790,7 +790,11 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             if not dpath or not os.path.isfile(dpath):
                 continue
             try:
-                app_info = Gio.DesktopAppInfo.new_from_filename(dpath)
+                try:
+                    from gi.repository import GioUnix
+                    app_info = GioUnix.DesktopAppInfo.new_from_filename(dpath)
+                except Exception:
+                    app_info = Gio.DesktopAppInfo.new_from_filename(dpath)
                 if app_info:
                     app_info.launch([], None)
                     self.close()

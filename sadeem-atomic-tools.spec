@@ -1,5 +1,5 @@
 Name:           sadeem-atomic-tools
-Version:        %{?pkg_version}%{!?pkg_version:1.0.5}
+Version:        %{?pkg_version}%{!?pkg_version:1.0.6}
 Release:        1
 Summary:        Sadeem Atomic Tools — Shared Fedora Atomic System, Flatpak, Sandbox & Windows Utilities
 License:        GPL-3.0-or-later
@@ -15,6 +15,8 @@ Requires:       libadwaita
 Requires:       python3-pillow
 Requires:       polkit
 Requires:       systemd
+Requires:       curl
+Requires:       desktop-file-utils
 Requires:       hicolor-icon-theme
 Recommends:     flatpak
 Recommends:     distrobox

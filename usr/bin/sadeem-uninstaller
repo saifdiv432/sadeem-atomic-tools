@@ -702,32 +702,128 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
 
         try:
             if app_type == 'flatpak':
-                cmd = ['flatpak', 'uninstall', '-y']
-                if self.delete_data_switch and self.delete_data_switch.get_active():
-                    cmd.append('--delete-data')
-                cmd.extend(['--', app_id])
-                res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
-                if res.returncode == 0:
+                # Detect exact installed scopes (--user and/or --system) to avoid ambiguous-scope failure
+                scopes = []
+                for sc in ('--user', '--system'):
+                    chk = subprocess.run(
+                        ['flatpak', 'info', sc, '--', app_id],
+                        stdin=subprocess.DEVNULL,
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                    )
+                    if chk.returncode == 0:
+                        scopes.append(sc)
+                if not scopes:
+                    scopes = ['']
+                last_err = ""
+                removed_any = False
+                for sc in scopes:
+                    cmd = ['flatpak', 'uninstall', '-y']
+                    if sc:
+                        cmd.append(sc)
+                    if self.delete_data_switch and self.delete_data_switch.get_active():
+                        cmd.append('--delete-data')
+                    cmd.extend(['--', app_id])
+                    res = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True)
+                    if res.returncode == 0:
+                        removed_any = True
+                    else:
+                        last_err = res.stderr.strip() or res.stdout.strip() or _t("err_flatpak")
+                if removed_any and not last_err:
+                    success = True
+                elif removed_any:
                     success = True
                 else:
-                    error_msg = res.stderr.strip() or res.stdout.strip() or _t("err_flatpak")
+                    error_msg = last_err or _t("err_flatpak")
 
             elif app_type == 'user_app':
                 meta = _parse_desktop_metadata(desktop_path)
-                # Remove user desktop file and related files
-                if desktop_path and os.path.exists(desktop_path):
-                    os.remove(desktop_path)
                 if meta.get('windows_managed'):
+                    if desktop_path and os.path.exists(desktop_path):
+                        os.remove(desktop_path)
                     _remove_windows_shortcuts_and_exclude(meta)
                 else:
                     box_name, exp_app = _extract_distrobox_target(meta.get('exec', ''), app_id)
                     if box_name and exp_app:
+                        # 1. Remove exported desktop shortcut via distrobox-export
                         subprocess.run(
                             ['distrobox', 'enter', box_name, '--', 'distrobox-export', '--app', exp_app, '--delete'],
                             stdin=subprocess.DEVNULL,
                             stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL,
                         )
+                        # 2. Uninstall the actual package inside the Distrobox container and sync sadeem-store state
+                        store_state_path = os.path.expanduser('~/.local/share/sadeem-store/distrobox_installed.json')
+                        matched_store_key = None
+                        pkg_to_remove = ""
+                        pkg_fmt = ""
+                        store_state = None
+                        if os.path.isfile(store_state_path):
+                            try:
+                                import json as _json
+                                with open(store_state_path, 'r', encoding='utf-8') as sf:
+                                    store_state = _json.load(sf)
+                                if isinstance(store_state, dict):
+                                    for sk, sv in store_state.items():
+                                        if not isinstance(sv, dict):
+                                            continue
+                                        if sv.get('container_name') == box_name and (
+                                            sv.get('export_app') == exp_app
+                                            or sk == app_id
+                                            or sv.get('package_name') == exp_app
+                                        ):
+                                            matched_store_key = sk
+                                            pkg_to_remove = str(sv.get('package_name') or '').strip()
+                                            pkg_fmt = str(sv.get('package_format') or '').strip().lower()
+                                            break
+                            except Exception:
+                                store_state = None
+
+                        if not pkg_to_remove:
+                            # Discover owning package inside container from executable path or exp_app name
+                            probe_cmd = (
+                                'BIN=$(command -v "$1" 2>/dev/null || echo "$1"); '
+                                'if command -v rpm >/dev/null 2>&1; then '
+                                '  rpm -qf --qf "%{NAME}\\n" "$BIN" 2>/dev/null || rpm -q --qf "%{NAME}\\n" "$1" 2>/dev/null; '
+                                'elif command -v dpkg >/dev/null 2>&1; then '
+                                '  dpkg -S "$BIN" 2>/dev/null | head -n 1 | cut -d: -f1; '
+                                'fi'
+                            )
+                            qres = subprocess.run(
+                                ['distrobox', 'enter', box_name, '--', 'sh', '-c', probe_cmd, '_', exp_app],
+                                stdin=subprocess.DEVNULL,
+                                capture_output=True,
+                                text=True,
+                                timeout=20,
+                            )
+                            lines = [ln.strip() for ln in (qres.stdout or '').splitlines() if ln.strip() and ' ' not in ln.strip()]
+                            if lines:
+                                pkg_to_remove = lines[0]
+
+                        if pkg_to_remove:
+                            if pkg_fmt == 'deb':
+                                rm_cmd = ['distrobox', 'enter', box_name, '--', 'sudo', 'apt-get', 'remove', '-y', pkg_to_remove]
+                            else:
+                                rm_sh = (
+                                    'if command -v dnf >/dev/null 2>&1; then sudo dnf remove -y "$1"; '
+                                    'elif command -v apt-get >/dev/null 2>&1; then sudo apt-get remove -y "$1"; fi'
+                                )
+                                rm_cmd = ['distrobox', 'enter', box_name, '--', 'sh', '-c', rm_sh, '_', pkg_to_remove]
+                            subprocess.run(rm_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+
+                        if matched_store_key and isinstance(store_state, dict):
+                            try:
+                                import json as _json
+                                store_state.pop(matched_store_key, None)
+                                tmp_st = store_state_path + '.tmp'
+                                with open(tmp_st, 'w', encoding='utf-8') as sf:
+                                    _json.dump(store_state, sf, indent=2, ensure_ascii=False)
+                                os.replace(tmp_st, store_state_path)
+                            except Exception:
+                                pass
+
+                    if desktop_path and os.path.exists(desktop_path):
+                        os.remove(desktop_path)
                 subprocess.run(
                     ['update-desktop-database', os.path.expanduser('~/.local/share/applications')],
                     stdin=subprocess.DEVNULL,
@@ -797,7 +893,7 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
 
 class SadeemUninstallerApp(Adw.Application):
     def __init__(self, target_info):
-        super().__init__(application_id="os.sadeem.Uninstaller", flags=Gio.ApplicationFlags.FLAGS_NONE)
+        super().__init__(application_id="org.sadeem.Uninstaller", flags=Gio.ApplicationFlags.FLAGS_NONE)
         self.target_info = target_info
 
     def do_activate(self):

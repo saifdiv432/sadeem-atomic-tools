@@ -17,4 +17,5 @@ NoDisplay=true
 Terminal=false
 Type=Application
 Categories=System;GTK;
+StartupWMClass=org.sadeem.Updater
 Keywords=update;upgrade;system;flatpak;sadeem;تحديث;ترقية;سديم;

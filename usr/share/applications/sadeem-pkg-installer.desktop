@@ -13,5 +13,7 @@ Exec=/usr/bin/sadeem-pkg-installer %f
 Icon=system-software-install
 Terminal=false
 Type=Application
+Categories=System;GTK;
+StartupWMClass=org.sadeem.PkgInstaller
 MimeType=application/x-rpm;application/vnd.debian.binary-package;application/x-deb;
 NoDisplay=true

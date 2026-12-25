@@ -13,13 +13,13 @@ rm -f /etc/flatpak/remotes.d/fedora*.flatpakrepo 2>/dev/null || true
 flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 # Configure system languages for multi-language application support
-flatpak config --system --set languages "ar;en;fr;es;de;tr;ru;pt;it;zh_CN;ur;hi" 2>/dev/null || true
+flatpak config --system --set languages "ar;en;fr;es;de;tr;ru;pt;it;zh_CN;hi;ur;ms;id" 2>/dev/null || true
 
 # Apply necessary theme and desktop filesystem overrides
 flatpak override --system --filesystem=xdg-config/gtk-4.0:ro 2>/dev/null || true
 flatpak override --system --filesystem=xdg-config/gtk-3.0:ro 2>/dev/null || true
 flatpak override --system com.usebottles.bottles --filesystem=host --filesystem=xdg-data/applications 2>/dev/null || true
-flatpak override --system --talk-name=org.freedesktop.portal.WebExtensions org.mozilla.firefox 2>/dev/null || true
+flatpak override --system --talk-name=org.freedesktop.portal.WebExtensions --no-talk-name=org.freedesktop.Flatpak org.mozilla.firefox 2>/dev/null || true
 
 # If already installed, setup is complete
 if [ -f "$MARKER" ]; then
@@ -48,16 +48,11 @@ with open("/usr/share/sadeem/default-flatpaks.json", "r", encoding="utf-8") as f
 fi
 if [ ${#APPS[@]} -eq 0 ]; then
   APPS=(
-    org.mozilla.firefox
-    org.gnome.TextEditor
-    org.libreoffice.LibreOffice
+    it.mijorus.gearlever
+    io.github.dvlv.boxbuddyrs
     com.mattjakeman.ExtensionManager
     com.github.tchx84.Flatseal
     page.tesk.Refine
-    com.usebottles.bottles
-    net.davidotek.pupgui2
-    io.github.dvlv.boxbuddyrs
-    it.mijorus.gearlever
   )
 fi
 

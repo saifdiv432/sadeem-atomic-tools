@@ -13,6 +13,15 @@ if [ "$(id -u)" -eq 0 ]; then
     exit 1
 fi
 
+# Do not hijack Windows .exe execution inside containers or active Wine/Proton runtimes
+if [ -f /run/.containerenv ] || [ -f /.dockerenv ] || [ -n "${WINEPREFIX:-}" ] || [ -n "${STEAM_COMPAT_DATA_PATH:-}" ]; then
+    if command -v wine >/dev/null 2>&1; then
+        exec wine "$@"
+    fi
+    echo "Error: Wine is not installed in this container/runtime environment." >&2
+    exit 127
+fi
+
 # Check for active graphical session
 if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
     echo "Error: No graphical display detected. Windows executable requires a GUI session." >&2
@@ -20,7 +29,7 @@ if [ -z "${WAYLAND_DISPLAY:-}" ] && [ -z "${DISPLAY:-}" ]; then
 fi
 
 export SADEEM_EXE_WRAPPER_ACTIVE=1
-if [ $# -gt 0 ]; then
-    exec /usr/bin/sadeem-windows-exe-handler "${1:-}" "$@"
+if [ -n "${1:-}" ]; then
+    exec /usr/bin/sadeem-windows-exe-handler "$@"
 fi
 exec /usr/bin/sadeem-windows-exe-handler

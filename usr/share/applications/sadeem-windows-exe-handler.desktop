@@ -29,5 +29,6 @@ Icon=application-x-ms-dos-executable
 Terminal=false
 Categories=System;Emulator;
 StartupNotify=true
+StartupWMClass=org.sadeem.WindowsExeHandler
 NoDisplay=true
 MimeType=application/x-ms-dos-executable;application/vnd.microsoft.portable-executable;application/x-msdownload;application/x-msi;

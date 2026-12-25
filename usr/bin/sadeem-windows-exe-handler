@@ -923,6 +923,20 @@ def launch_installed_silent(target_path, exec_args=None):
     popen_cwd = target_cwd if os.path.isdir(target_cwd) else None
     log_path = None
     try:
+        # Prune stale temporary run logs older than 1 hour so /tmp never accumulates indefinitely
+        _tmp_root = tempfile.gettempdir()
+        _now = time.time()
+        try:
+            for _fn in os.listdir(_tmp_root):
+                if _fn.startswith("sadeem-win-run-") and _fn.endswith(".log"):
+                    _fp = os.path.join(_tmp_root, _fn)
+                    try:
+                        if _now - os.path.getmtime(_fp) > 3600:
+                            os.remove(_fp)
+                    except OSError:
+                        pass
+        except OSError:
+            pass
         log_fd, log_path = tempfile.mkstemp(prefix="sadeem-win-run-", suffix=".log")
         with os.fdopen(log_fd, "w", encoding="utf-8", errors="replace") as logf:
             proc = subprocess.Popen(
