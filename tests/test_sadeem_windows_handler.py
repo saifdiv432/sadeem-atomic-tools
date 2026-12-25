@@ -1005,15 +1005,23 @@ class TestWave1SecurityAndCorrectness(unittest.TestCase):
             self.assertTrue(os.path.exists(created_logs[-1]))
             os.remove(created_logs[-1])
 
-        # binfmt wrapper safe under set -u with zero args (mock uid=1000 so CI root doesn't abort)
+        # binfmt wrapper safe under set -u with zero args (mock uid=1000 and host env so CI container doesn't short-circuit)
         with open(os.path.join(REPO_ROOT, "usr/libexec/sadeem-exe-binfmt-wrapper"), "r", encoding="utf-8") as f:
             wrapper_src = f.read()
         self.assertIn("${1:-}", wrapper_src)
-        wrapper_test = "id() { echo 1000; }\n" + wrapper_src.replace(
-            "exec /usr/bin/sadeem-windows-exe-handler",
-            "echo WRAPPER_OK",
+        wrapper_test = (
+            "id() { echo 1000; }\n"
+            + wrapper_src.replace(
+                "[ -f /run/.containerenv ] || [ -f /.dockerenv ]",
+                "false",
+            ).replace(
+                "exec /usr/bin/sadeem-windows-exe-handler",
+                "echo WRAPPER_OK",
+            )
         )
-        proc = subprocess.run(["bash", "-u", "-c", wrapper_test], capture_output=True, text=True)
+        host_env = {k: v for k, v in os.environ.items() if k not in ("WINEPREFIX", "STEAM_COMPAT_DATA_PATH", "SADEEM_EXE_WRAPPER_ACTIVE")}
+        host_env.setdefault("DISPLAY", ":0")
+        proc = subprocess.run(["bash", "-u", "-c", wrapper_test], capture_output=True, text=True, env=host_env)
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("WRAPPER_OK", proc.stdout)
 
