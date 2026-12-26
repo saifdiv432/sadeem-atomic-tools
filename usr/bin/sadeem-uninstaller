@@ -206,20 +206,179 @@ TRANSLATIONS = {
         "err_ostree": "通过 rpm-ostree 移除软件包失败",
         "err_pkg_unknown": "无法确定此应用所属的软件包",
     },
+    "hi": {
+        "window_title": "अनइंस्टॉल करें",
+        "system_app_title": "सिस्टम कोर एप्लिकेशन",
+        "system_app_desc": "यह एप्लिकेशन Sadeem OS का एक आवश्यक हिस्सा है और सिस्टम की स्थिरता बनाए रखने के लिए इसे हटाया नहीं जा सकता।",
+        "btn_close": "बंद करें",
+        "btn_cancel": "रद्द करें",
+        "btn_uninstall": "अनइंस्टॉल करें",
+        "btn_done": "पूर्ण",
+        "confirm_prompt": "क्या आप वाकई इस एप्लिकेशन को अपने सिस्टम से स्थायी रूप से अनइंस्टॉल करना चाहते हैं?",
+        "delete_data_title": "एप्लिकेशन डेटा और सेटिंग्स हटाएँ",
+        "delete_data_sub": "अपने होम फ़ोल्डर से सभी सहेजी गई फ़ाइलें और सेटिंग्स हटाएँ",
+        "progress_uninstalling": "अनइंस्टॉल किया जा रहा है...",
+        "success_msg": "एप्लिकेशन सफलतापूर्वक अनइंस्टॉल हो गया ✓",
+        "err_prefix": "अनइंस्टॉल करने में असमर्थ:\n{err}",
+        "err_flatpak": "Flatpak पैकेज हटाने में विफल",
+        "err_ostree": "rpm-ostree के माध्यम से पैकेज हटाने में विफल",
+        "err_pkg_unknown": "इस एप्लिकेशन से संबंधित पैकेज की पहचान नहीं हो सकी",
+    },
+    "ur": {
+        "window_title": "ان انسٹال کریں",
+        "system_app_title": "بنیادی سسٹم ایپلیکیشن",
+        "system_app_desc": "یہ ایپلیکیشن Sadeem OS کا لازمی حصہ ہے اور سسٹم کے استحکام کو برقرار رکھنے کے لیے اسے ہٹایا نہیں جا سکتا۔",
+        "btn_close": "بند کریں",
+        "btn_cancel": "منسوخ کریں",
+        "btn_uninstall": "ان انسٹال کریں",
+        "btn_done": "مکمل",
+        "confirm_prompt": "کیا آپ واقعی اس ایپلیکیشن کو اپنے سسٹم سے مستقل طور پر ان انسٹال کرنا چاہتے ہیں؟",
+        "delete_data_title": "ایپلیکیشن کا ڈیٹا اور ترتیبات حذف کریں",
+        "delete_data_sub": "اپنے ہوم فولڈر سے تمام محفوظ کردہ فائلیں اور ترتیبات ہٹائیں",
+        "progress_uninstalling": "ان انسٹال کیا جا رہا ہے...",
+        "success_msg": "ایپلیکیشن کامیابی سے ان انسٹال ہو گئی ✓",
+        "err_prefix": "ان انسٹال نہیں کیا جا سکا:\n{err}",
+        "err_flatpak": "Flatpak پیکیج ہٹانا ناکام رہا",
+        "err_ostree": "rpm-ostree کے ذریعے پیکیج ہٹانا ناکام رہا",
+        "err_pkg_unknown": "اس ایپلیکیشن سے متعلق پیکیج کی شناخت ممکن نہ ہو سکی",
+    },
+    "ms": {
+        "window_title": "Nyahpasang",
+        "system_app_title": "Aplikasi Teras Sistem",
+        "system_app_desc": "Aplikasi ini merupakan bahagian penting Sadeem OS dan tidak boleh dibuang demi mengekalkan kestabilan sistem anda.",
+        "btn_close": "Tutup",
+        "btn_cancel": "Batal",
+        "btn_uninstall": "Nyahpasang",
+        "btn_done": "Selesai",
+        "confirm_prompt": "Adakah anda pasti mahu menyahpasang aplikasi ini secara kekal daripada sistem anda?",
+        "delete_data_title": "Padam data dan tetapan aplikasi",
+        "delete_data_sub": "Buang semua fail tersimpan dan tetapan daripada folder rumah anda",
+        "progress_uninstalling": "Sedang menyahpasang...",
+        "success_msg": "Aplikasi berjaya dinyahpasang ✓",
+        "err_prefix": "Tidak dapat menyahpasang:\n{err}",
+        "err_flatpak": "Gagal membuang pakej Flatpak",
+        "err_ostree": "Gagal membuang pakej melalui rpm-ostree",
+        "err_pkg_unknown": "Tidak dapat mengenal pasti pakej yang memiliki aplikasi ini",
+    },
+    "id": {
+        "window_title": "Copot Pemasangan",
+        "system_app_title": "Aplikasi Inti Sistem",
+        "system_app_desc": "Aplikasi ini merupakan bagian penting dari Sadeem OS dan tidak dapat dihapus demi menjaga kestabilan sistem Anda.",
+        "btn_close": "Tutup",
+        "btn_cancel": "Batal",
+        "btn_uninstall": "Copot",
+        "btn_done": "Selesai",
+        "confirm_prompt": "Apakah Anda yakin ingin mencopot aplikasi ini secara permanen dari sistem Anda?",
+        "delete_data_title": "Hapus data dan pengaturan aplikasi",
+        "delete_data_sub": "Hapus semua berkas tersimpan dan pengaturan dari folder beranda Anda",
+        "progress_uninstalling": "Mencopot pemasangan...",
+        "success_msg": "Aplikasi berhasil dicopot ✓",
+        "err_prefix": "Tidak dapat mencopot pemasangan:\n{err}",
+        "err_flatpak": "Gagal menghapus paket Flatpak",
+        "err_ostree": "Gagal menghapus paket melalui rpm-ostree",
+        "err_pkg_unknown": "Tidak dapat mengidentifikasi paket pemilik aplikasi ini",
+    },
+    "fa": {
+        "window_title": "حذف برنامه",
+        "system_app_title": "برنامه هسته سیستم",
+        "system_app_desc": "این برنامه بخش ضروری Sadeem OS است و برای حفظ پایداری سیستم قابل حذف نیست.",
+        "btn_close": "بستن",
+        "btn_cancel": "لغو",
+        "btn_uninstall": "حذف نصب",
+        "btn_done": "انجام شد",
+        "confirm_prompt": "آیا مطمئن هستید که می‌خواهید این برنامه را برای همیشه از سیستم خود حذف کنید؟",
+        "delete_data_title": "حذف داده‌ها و تنظیمات برنامه",
+        "delete_data_sub": "حذف تمام فایل‌های ذخیره‌شده و تنظیمات از پوشه خانگی شما",
+        "progress_uninstalling": "در حال حذف نصب...",
+        "success_msg": "برنامه با موفقیت حذف شد ✓",
+        "err_prefix": "امکان حذف نصب وجود ندارد:\n{err}",
+        "err_flatpak": "حذف بسته Flatpak ناموفق بود",
+        "err_ostree": "حذف بسته از طریق rpm-ostree ناموفق بود",
+        "err_pkg_unknown": "بسته مالک این برنامه شناسایی نشد",
+    },
+    "ps": {
+        "window_title": "لرې کول",
+        "system_app_title": "د سیسټم بنسټیز کاريال",
+        "system_app_desc": "دا کاريال د Sadeem OS اړینه برخه ده او د سیسټم د ثبات ساتلو لپاره نه شي لرې کېدای.",
+        "btn_close": "بندول",
+        "btn_cancel": "لغوه کول",
+        "btn_uninstall": "لرې کول",
+        "btn_done": "بشپړ شو",
+        "confirm_prompt": "ایا ډاډه یاست چې غواړئ دا کاريال د تل لپاره له خپل سیسټم څخه لرې کړئ؟",
+        "delete_data_title": "د کاريال معلومات او تنظیمات ړنګول",
+        "delete_data_sub": "له خپل کور پوښۍ څخه ټول خوندي شوي فایلونه او تنظیمات لرې کول",
+        "progress_uninstalling": "لرې کېږي...",
+        "success_msg": "کاريال په بریالیتوب سره لرې شو ✓",
+        "err_prefix": "لرې نه شو:\n{err}",
+        "err_flatpak": "د Flatpak بستې لرې کول ناکام شول",
+        "err_ostree": "د rpm-ostree له لارې د بستې لرې کول ناکام شول",
+        "err_pkg_unknown": "د دې کاريال اړوند بسته ونه پېژندل شوه",
+    },
+    "uz": {
+        "window_title": "Oʻchirish",
+        "system_app_title": "Asosiy tizim ilovasi",
+        "system_app_desc": "Ushbu ilova Sadeem OS tizimining muhim qismi boʻlib, tizim barqarorligini saqlash uchun uni oʻchirib boʻlmaydi.",
+        "btn_close": "Yopish",
+        "btn_cancel": "Bekor qilish",
+        "btn_uninstall": "Oʻchirish",
+        "btn_done": "Tayyor",
+        "confirm_prompt": "Ushbu ilovani tizimingizdan butunlay oʻchirib tashlamoqchimisiz?",
+        "delete_data_title": "Ilova maʼlumotlari va sozlamalarini oʻchirish",
+        "delete_data_sub": "Uy jildingizdan barcha saqlangan fayllar va sozlamalarni olib tashlash",
+        "progress_uninstalling": "Oʻchirilmoqda...",
+        "success_msg": "Ilova muvaffaqiyatli oʻchirildi ✓",
+        "err_prefix": "Oʻchirib boʻlmadi:\n{err}",
+        "err_flatpak": "Flatpak paketini oʻchirib boʻlmadi",
+        "err_ostree": "rpm-ostree orqali paketni oʻchirib boʻlmadi",
+        "err_pkg_unknown": "Ushbu ilovaga tegishli paketni aniqlab boʻlmadi",
+    },
+    "tk": {
+        "window_title": "Pozmak",
+        "system_app_title": "Esasy ulgam programmasy",
+        "system_app_desc": "Bu programma Sadeem OS ulgamynyň möhüm bölegidir we ulgamyň durnuklylygyny goramak üçin pozulyp bilinmez.",
+        "btn_close": "Ýapmak",
+        "btn_cancel": "Ýatyrmak",
+        "btn_uninstall": "Pozmak",
+        "btn_done": "Taýýar",
+        "confirm_prompt": "Bu programmany ulgamyňyzdan hemişelik pozmak isleýändigiňize ynanýarsyňyzmy?",
+        "delete_data_title": "Programma maglumatlaryny we sazlamalaryny pozmak",
+        "delete_data_sub": "Öý bukjaňyzdaky ähli saklanan faýllary we sazlamalary aýyrmak",
+        "progress_uninstalling": "Pozulýar...",
+        "success_msg": "Programma üstünlikli pozuldy ✓",
+        "err_prefix": "Pozup bolmady:\n{err}",
+        "err_flatpak": "Flatpak bukjasyny aýryp bolmady",
+        "err_ostree": "rpm-ostree arkaly bukjany aýryp bolmady",
+        "err_pkg_unknown": "Bu programma degişli bukjany kesgitläp bolmady",
+    },
 }
+
+RTL_LANGS = frozenset({"ar", "ur", "fa", "ps", "he", "prs"})
+LANG_ALIASES = {"prs": "fa", "fa_af": "fa"}
 
 
 def get_language():
     for var in ("LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"):
         val = os.environ.get(var, "")
-        if val:
-            code = val.split(":")[0].split(".")[0].split("_")[0].split("@")[0].lower()
+        if not val:
+            continue
+        for entry in val.split(":"):
+            token = entry.split(".")[0].split("@")[0].strip().lower().replace("-", "_")
+            if not token:
+                continue
+            mapped = LANG_ALIASES.get(token)
+            if mapped and mapped in TRANSLATIONS:
+                return mapped
+            code = LANG_ALIASES.get(token.split("_")[0], token.split("_")[0])
             if code in TRANSLATIONS:
                 return code
     try:
         loc = locale.getlocale()[0]
         if loc:
-            code = loc.split("_")[0].split(".")[0].lower()
+            token = loc.split(".")[0].split("@")[0].strip().lower().replace("-", "_")
+            mapped = LANG_ALIASES.get(token)
+            if mapped and mapped in TRANSLATIONS:
+                return mapped
+            code = LANG_ALIASES.get(token.split("_")[0], token.split("_")[0])
             if code in TRANSLATIONS:
                 return code
     except Exception:
@@ -536,7 +695,7 @@ def resolve_app_info(target):
 
 class SadeemUninstallerWindow(Adw.ApplicationWindow):
     def __init__(self, app, target_info):
-        if LANG in ("ar", "ur"):
+        if LANG in RTL_LANGS:
             Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL)
         super().__init__(application=app, title=_t("window_title"))
         self.target_info = target_info

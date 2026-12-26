@@ -571,7 +571,7 @@ class TestSadeemWindowsSyncAndHandler(unittest.TestCase):
         base_keys = set(handler.TRANSLATIONS["en"].keys())
         self.assertEqual(
             set(handler.TRANSLATIONS.keys()),
-            {"en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh"},
+            {"en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk"},
         )
         for lang_code, mapping in handler.TRANSLATIONS.items():
             self.assertEqual(set(mapping.keys()), base_keys, f"Missing keys in {lang_code}")
@@ -1312,7 +1312,7 @@ class TestPhase2AuditAtomicToolsFixes(unittest.TestCase):
 
     def test_uninstaller_translations_rtl_ellipsize_escape_and_destroyed_guard(self):
         mod = self._load_script_module("sadeem_uninstaller_p2", "usr/bin/sadeem-uninstaller")
-        expected_langs = {"en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh"}
+        expected_langs = {"en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk"}
         self.assertEqual(set(mod.TRANSLATIONS.keys()), expected_langs)
 
         en_keys = set(mod.TRANSLATIONS["en"].keys())
@@ -1521,11 +1521,11 @@ class TestPhase3InstallerAndWindowsExperience(unittest.TestCase):
     def test_pkg_installer_full_path_export_parsing_visibility_and_i18n(self):
         pkg_mod = self._load_script_module("sadeem_pkg_p3", "usr/bin/sadeem-pkg-installer")
 
-        # 10-language translation key parity
+        # 18-language translation key parity
         base_keys = set(pkg_mod.TRANSLATIONS["en"].keys())
         self.assertEqual(
             set(pkg_mod.TRANSLATIONS.keys()),
-            {"en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh"},
+            {"en", "ar", "fr", "es", "de", "tr", "ru", "pt", "it", "zh", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk"},
         )
         for lc, mapping in pkg_mod.TRANSLATIONS.items():
             self.assertEqual(set(mapping.keys()), base_keys, f"Missing pkg-installer keys in {lc}")

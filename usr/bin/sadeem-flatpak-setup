@@ -13,7 +13,7 @@ rm -f /etc/flatpak/remotes.d/fedora*.flatpakrepo 2>/dev/null || true
 flatpak remote-add --if-not-exists --system flathub https://dl.flathub.org/repo/flathub.flatpakrepo
 
 # Configure system languages for multi-language application support
-flatpak config --system --set languages "ar;en;fr;es;de;tr;ru;pt;it;zh_CN;hi;ur;ms;id" 2>/dev/null || true
+flatpak config --system --set languages "ar;en;fr;es;de;tr;ru;pt;it;zh_CN;hi;ur;ms;id;fa;ps;uz;tk" 2>/dev/null || true
 
 # Apply necessary theme and desktop filesystem overrides
 flatpak override --system --filesystem=xdg-config/gtk-4.0:ro 2>/dev/null || true

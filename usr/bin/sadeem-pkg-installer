@@ -406,7 +406,7 @@ TRANSLATIONS = {
         "status_export_failed": "Paquet installé, mais l'ajout au menu a échoué : {error}",
         "status_error": "Échec de l'installation : {error}",
         "err_no_file": "Aucun fichier de paquet fourni ou fichier introuvable.",
-        "err_unsupported": "Type de fichier non supporté. Seuls .rpm et .deb sont supportés.",
+        "err_unsupported": "Type de fichier non pris en charge. Formats pris en charge : .rpm, .deb, .flatpak, .flatpakref et .AppImage.",
     },
     "es": {
         "app_title": "Instalador de paquetes de Sadeem",
@@ -428,7 +428,7 @@ TRANSLATIONS = {
         "status_export_failed": "Paquete instalado, pero falló al añadir el acceso al menú: {error}",
         "status_error": "Error de instalación: {error}",
         "err_no_file": "No se proporcionó ningún archivo o el archivo no existe.",
-        "err_unsupported": "Tipo de archivo no compatible. Solo se admiten .rpm y .deb.",
+        "err_unsupported": "Tipo de archivo no compatible. Formatos compatibles: .rpm, .deb, .flatpak, .flatpakref y .AppImage.",
     },
     "de": {
         "app_title": "Sadeem-Paketinstaller",
@@ -450,7 +450,7 @@ TRANSLATIONS = {
         "status_export_failed": "Paket installiert, aber Menüeintrag konnte nicht erstellt werden: {error}",
         "status_error": "Installation fehlgeschlagen: {error}",
         "err_no_file": "Keine Paketdatei angegeben oder Datei existiert nicht.",
-        "err_unsupported": "Nicht unterstützter Dateityp. Nur .rpm und .deb werden unterstützt.",
+        "err_unsupported": "Nicht unterstützter Dateityp. Unterstützte Formate: .rpm, .deb, .flatpak, .flatpakref und .AppImage.",
     },
     "tr": {
         "app_title": "Sadeem Paket Yükleyici",
@@ -472,7 +472,7 @@ TRANSLATIONS = {
         "status_export_failed": "Paket yüklendi, ancak menü kısayolu eklenemedi: {error}",
         "status_error": "Yükleme başarısız: {error}",
         "err_no_file": "Paket dosyası sağlanmadı veya dosya mevcut değil.",
-        "err_unsupported": "Desteklenmeyen dosya türü. Yalnızca .rpm ve .deb desteklenir.",
+        "err_unsupported": "Desteklenmeyen dosya türü. Desteklenen biçimler: .rpm, .deb, .flatpak, .flatpakref ve .AppImage.",
     },
     "ru": {
         "app_title": "Установщик пакетов Sadeem",
@@ -494,7 +494,7 @@ TRANSLATIONS = {
         "status_export_failed": "Пакет установлен, но не удалось добавить ярлык в меню: {error}",
         "status_error": "Сбой установки: {error}",
         "err_no_file": "Файл пакета не указан или не существует.",
-        "err_unsupported": "Неподдерживаемый тип файла. Поддерживаются только .rpm и .deb.",
+        "err_unsupported": "Неподдерживаемый тип файла. Поддерживаемые форматы: .rpm, .deb, .flatpak, .flatpakref и .AppImage.",
     },
     "pt": {
         "app_title": "Instalador de pacotes do Sadeem",
@@ -516,7 +516,7 @@ TRANSLATIONS = {
         "status_export_failed": "Pacote instalado, mas falhou ao adicionar ao menu: {error}",
         "status_error": "Falha na instalação: {error}",
         "err_no_file": "Nenhum ficheiro fornecido ou ficheiro inexistente.",
-        "err_unsupported": "Tipo de ficheiro não suportado. Apenas .rpm e .deb são suportados.",
+        "err_unsupported": "Tipo de ficheiro não suportado. Formatos suportados: .rpm, .deb, .flatpak, .flatpakref e .AppImage.",
     },
     "it": {
         "app_title": "Programma di installazione pacchetti Sadeem",
@@ -538,7 +538,7 @@ TRANSLATIONS = {
         "status_export_failed": "Pacchetto installato, ma aggiunta al menu non riuscita: {error}",
         "status_error": "Installazione non riuscita: {error}",
         "err_no_file": "Nessun file fornito o file inesistente.",
-        "err_unsupported": "Tipo di file non supportato. Sono supportati solo .rpm e .deb.",
+        "err_unsupported": "Tipo di file non supportato. Formati supportati: .rpm, .deb, .flatpak, .flatpakref e .AppImage.",
     },
     "zh": {
         "app_title": "Sadeem 软件包安装器",
@@ -560,15 +560,203 @@ TRANSLATIONS = {
         "status_export_failed": "软件包已安装，但添加到菜单失败：{error}",
         "status_error": "安装失败：{error}",
         "err_no_file": "未提供软件包文件或文件不存在。",
-        "err_unsupported": "不支持的文件类型。仅支持 .rpm 和 .deb 文件。",
+        "err_unsupported": "不支持的文件类型。支持的格式：.rpm、.deb、.flatpak、.flatpakref 和 .AppImage。",
+    },
+    "hi": {
+        "app_title": "सदीम पैकेज इंस्टॉलर",
+        "btn_install": "इंस्टॉल करें",
+        "btn_cancel": "रद्द करें",
+        "btn_close": "बंद करें",
+        "btn_launch": "ऐप खोलें",
+        "pkg_type_rpm": "RPM पैकेज (Fedora सैंडबॉक्स)",
+        "pkg_type_deb": "Debian / Ubuntu पैकेज (.deb)",
+        "pkg_type_flatpak": "Flatpak पैकेज (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "पोर्टेबल AppImage (.AppImage)",
+        "pkg_type_unknown": "अज्ञात पैकेज प्रारूप",
+        "status_ready": "Sadeem OS पर इस पैकेज को सुरक्षित रूप से इंस्टॉल करने के लिए तैयार।",
+        "status_init_box": "सैंडबॉक्स कंटेनर ({box}) तैयार किया जा रहा है...",
+        "status_installing": "पैकेज इंस्टॉल हो रहा है और निर्भरताएँ हल की जा रही हैं...",
+        "status_exporting": "एप्लिकेशन को डेस्कटॉप मेनू में जोड़ा जा रहा है...",
+        "status_success": "इंस्टॉलेशन सफलतापूर्वक पूरा हुआ! ऐप्स मेनू में जोड़ दिया गया है।",
+        "status_success_cli": "इंस्टॉलेशन पूरा हुआ! यह कमांड-लाइन या लाइब्रेरी पैकेज है (मेनू शॉर्टकट नहीं है)।",
+        "status_export_failed": "पैकेज इंस्टॉल हो गया, लेकिन मेनू शॉर्टकट जोड़ने में विफल रहा: {error}",
+        "status_error": "इंस्टॉलेशन विफल रहा: {error}",
+        "err_no_file": "कोई पैकेज फ़ाइल नहीं दी गई या फ़ाइल मौजूद नहीं है।",
+        "err_unsupported": "असमर्थित फ़ाइल प्रकार। समर्थित प्रारूप: .rpm, .deb, .flatpak, .flatpakref और .AppImage।",
+    },
+    "ur": {
+        "app_title": "سدیم پیکیج انسٹالر",
+        "btn_install": "انسٹال کریں",
+        "btn_cancel": "منسوخ کریں",
+        "btn_close": "بند کریں",
+        "btn_launch": "ایپ کھولیں",
+        "pkg_type_rpm": "RPM پیکیج (Fedora سینڈ باکس)",
+        "pkg_type_deb": "Debian / Ubuntu پیکیج (.deb)",
+        "pkg_type_flatpak": "Flatpak پیکیج (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "پورٹیبل AppImage (.AppImage)",
+        "pkg_type_unknown": "نامعلوم پیکیج فارمیٹ",
+        "status_ready": "یہ پیکیج Sadeem OS پر محفوظ طریقے سے انسٹال ہونے کے لیے تیار ہے۔",
+        "status_init_box": "سینڈ باکس کنٹینر ({box}) تیار کیا جا رہا ہے...",
+        "status_installing": "پیکیج انسٹال کیا جا رہا ہے اور انحصارات حل کیے جا رہے ہیں...",
+        "status_exporting": "ایپلیکیشن کو ڈیسک ٹاپ مینو میں شامل کیا جا رہا ہے...",
+        "status_success": "انسٹالیشن کامیابی سے مکمل ہو گئی! ایپس مینو میں شامل کر دیا گیا۔",
+        "status_success_cli": "انسٹالیشن مکمل ہو گئی! یہ کمانڈ لائن یا لائبریری پیکیج ہے (مینو شارٹ کٹ نہیں)۔",
+        "status_export_failed": "پیکیج انسٹال ہو گیا، لیکن مینو شارٹ کٹ شامل کرنا ناکام رہا: {error}",
+        "status_error": "انسٹالیشن ناکام ہو گئی: {error}",
+        "err_no_file": "کوئی پیکیج فائل فراہم نہیں کی گئی یا فائل موجود نہیں ہے۔",
+        "err_unsupported": "غیر معاون فائل کی قسم۔ معاون فارمیٹس: .rpm، .deb، .flatpak، .flatpakref اور .AppImage۔",
+    },
+    "ms": {
+        "app_title": "Pemasang Pakej Sadeem",
+        "btn_install": "Pasang",
+        "btn_cancel": "Batal",
+        "btn_close": "Tutup",
+        "btn_launch": "Buka Aplikasi",
+        "pkg_type_rpm": "Pakej RPM (Kotak Pasir Fedora)",
+        "pkg_type_deb": "Pakej Debian / Ubuntu (.deb)",
+        "pkg_type_flatpak": "Pakej Flatpak (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "AppImage Mudah Alih (.AppImage)",
+        "pkg_type_unknown": "Format Pakej Tidak Diketahui",
+        "status_ready": "Sedia untuk memasang pakej ini dengan bersih pada Sadeem OS.",
+        "status_init_box": "Menyediakan bekas kotak pasir ({box})...",
+        "status_installing": "Memasang pakej dan menyelesaikan kebergantungan...",
+        "status_exporting": "Menambah aplikasi ke menu desktop...",
+        "status_success": "Pemasangan berjaya diselesaikan! Ditambah ke menu aplikasi.",
+        "status_success_cli": "Pemasangan selesai! Ini ialah pakej baris arahan atau pustaka (tiada pintasan menu).",
+        "status_export_failed": "Pakej telah dipasang, tetapi gagal menambah pintasan menunya: {error}",
+        "status_error": "Pemasangan gagal: {error}",
+        "err_no_file": "Tiada fail pakej diberikan atau fail tidak wujud.",
+        "err_unsupported": "Jenis fail tidak disokong. Format yang disokong: .rpm, .deb, .flatpak, .flatpakref dan .AppImage.",
+    },
+    "id": {
+        "app_title": "Pemasang Paket Sadeem",
+        "btn_install": "Pasang",
+        "btn_cancel": "Batal",
+        "btn_close": "Tutup",
+        "btn_launch": "Buka Aplikasi",
+        "pkg_type_rpm": "Paket RPM (Kotak Pasir Fedora)",
+        "pkg_type_deb": "Paket Debian / Ubuntu (.deb)",
+        "pkg_type_flatpak": "Paket Flatpak (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "AppImage Portabel (.AppImage)",
+        "pkg_type_unknown": "Format Paket Tidak Dikenal",
+        "status_ready": "Siap memasang paket ini dengan bersih di Sadeem OS.",
+        "status_init_box": "Menyiapkan kontainer kotak pasir ({box})...",
+        "status_installing": "Memasang paket dan menyelesaikan dependensi...",
+        "status_exporting": "Menambahkan aplikasi ke menu desktop...",
+        "status_success": "Pemasangan berhasil diselesaikan! Ditambahkan ke menu aplikasi.",
+        "status_success_cli": "Pemasangan selesai! Ini adalah paket baris perintah atau pustaka (tanpa pintasan menu).",
+        "status_export_failed": "Paket terpasang, tetapi gagal menambahkan pintasan menunya: {error}",
+        "status_error": "Pemasangan gagal: {error}",
+        "err_no_file": "Tidak ada berkas paket yang diberikan atau berkas tidak ditemukan.",
+        "err_unsupported": "Jenis berkas tidak didukung. Format yang didukung: .rpm, .deb, .flatpak, .flatpakref, dan .AppImage.",
+    },
+    "fa": {
+        "app_title": "نصب‌کننده بسته‌های سدیم",
+        "btn_install": "نصب",
+        "btn_cancel": "لغو",
+        "btn_close": "بستن",
+        "btn_launch": "باز کردن برنامه",
+        "pkg_type_rpm": "بسته RPM (محیط ایزوله فدورا)",
+        "pkg_type_deb": "بسته دبیان / اوبونتو (.deb)",
+        "pkg_type_flatpak": "بسته Flatpak (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "برنامه قابل حمل (.AppImage)",
+        "pkg_type_unknown": "قالب بسته ناشناخته",
+        "status_ready": "آماده نصب تمیز و ایمن این بسته در Sadeem OS است.",
+        "status_init_box": "در حال آماده‌سازی کانتینر ایزوله ({box})...",
+        "status_installing": "در حال نصب بسته و رفع وابستگی‌ها...",
+        "status_exporting": "در حال افزودن برنامه به منوی دسکتاپ...",
+        "status_success": "نصب با موفقیت انجام شد! برنامه به منو اضافه شد.",
+        "status_success_cli": "نصب کامل شد! این یک بسته خط فرمان یا کتابخانه است (بدون میانبر در منو).",
+        "status_export_failed": "بسته نصب شد، اما افزودن میانبر آن به منو ناموفق بود: {error}",
+        "status_error": "نصب ناموفق بود: {error}",
+        "err_no_file": "هیچ فایل بسته‌ای مشخص نشده یا فایل وجود ندارد.",
+        "err_unsupported": "نوع فایل پشتیبانی نمی‌شود. قالب‌های پشتیبانی‌شده: .rpm، .deb، .flatpak، .flatpakref و .AppImage.",
+    },
+    "ps": {
+        "app_title": "د سدیم بستو نصبوونکی",
+        "btn_install": "نصبول",
+        "btn_cancel": "لغوه کول",
+        "btn_close": "بندول",
+        "btn_launch": "کاريال پرانيستل",
+        "pkg_type_rpm": "د RPM بسته (د Fedora خوندي چاپېریال)",
+        "pkg_type_deb": "د Debian / Ubuntu بسته (.deb)",
+        "pkg_type_flatpak": "د Flatpak بسته (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "لېږدېدونکی AppImage (.AppImage)",
+        "pkg_type_unknown": "نامعلومه د بستې بڼه",
+        "status_ready": "دا بسته په Sadeem OS کې په پاک او خوندي ډول د نصب لپاره چمتو ده.",
+        "status_init_box": "د خوندي کانټینر ({box}) چمتو کول...",
+        "status_installing": "بسته نصبېږي او اړینې برخې حل کېږي...",
+        "status_exporting": "کاريال د ډیسکټاپ مینو ته ورزیاتېږي...",
+        "status_success": "نصب په بریالیتوب سره بشپړ شو! د کاريالونو مینو ته ورزیات شو.",
+        "status_success_cli": "نصب بشپړ شو! دا د کمانډ لاین یا کتابتون بسته ده (په مینو کې لنډلار نشته).",
+        "status_export_failed": "بسته نصب شوه، خو د مینو لنډلار ورزیاتول ناکام شول: {error}",
+        "status_error": "نصب ناکام شو: {error}",
+        "err_no_file": "د بستې فایل نه دی ورکړل شوی یا فایل شتون نه لري.",
+        "err_unsupported": "ناملاتړې د فایل بڼه. ملاتړ شوې بڼې: .rpm، .deb، .flatpak، .flatpakref او .AppImage.",
+    },
+    "uz": {
+        "app_title": "Sadeem paket oʻrnatuvchisi",
+        "btn_install": "Oʻrnatish",
+        "btn_cancel": "Bekor qilish",
+        "btn_close": "Yopish",
+        "btn_launch": "Ilovani ochish",
+        "pkg_type_rpm": "RPM paketi (Fedora izolyatsiya muhiti)",
+        "pkg_type_deb": "Debian / Ubuntu paketi (.deb)",
+        "pkg_type_flatpak": "Flatpak paketi (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Portativ AppImage (.AppImage)",
+        "pkg_type_unknown": "Nomaʼlum paket formati",
+        "status_ready": "Ushbu paketni Sadeem OS tizimiga toza oʻrnatishga tayyor.",
+        "status_init_box": "Izolyatsiya konteyneri tayyorlanmoqda ({box})...",
+        "status_installing": "Paket oʻrnatilmoqda va bogʻliqliklar hal qilinmoqda...",
+        "status_exporting": "Ilova ish stoli menyusiga qoʻshilmoqda...",
+        "status_success": "Oʻrnatish muvaffaqiyatli yakunlandi! Ilovalar menyusiga qoʻshildi.",
+        "status_success_cli": "Oʻrnatish yakunlandi! Bu buyruq satri yoki kutubxona paketi (menyu yorligʻi yoʻq).",
+        "status_export_failed": "Paket oʻrnatildi, lekin menyu yorligʻini qoʻshib boʻlmadi: {error}",
+        "status_error": "Oʻrnatish muvaffaqiyatsiz tugadi: {error}",
+        "err_no_file": "Paket fayli koʻrsatilmagan yoki fayl mavjud emas.",
+        "err_unsupported": "Qoʻllab-quvvatlanmaydigan fayl turi. Qoʻllab-quvvatlanadigan formatlar: .rpm, .deb, .flatpak, .flatpakref va .AppImage.",
+    },
+    "tk": {
+        "app_title": "Sadeem bukja gurnaýjy",
+        "btn_install": "Gurnamak",
+        "btn_cancel": "Ýatyrmak",
+        "btn_close": "Ýapmak",
+        "btn_launch": "Programmany açmak",
+        "pkg_type_rpm": "RPM bukjasy (Fedora goragly gurşawy)",
+        "pkg_type_deb": "Debian / Ubuntu bukjasy (.deb)",
+        "pkg_type_flatpak": "Flatpak bukjasy (.flatpak / .flatpakref)",
+        "pkg_type_appimage": "Göçme AppImage (.AppImage)",
+        "pkg_type_unknown": "Näbelli bukja formaty",
+        "status_ready": "Bu bukjany Sadeem OS ulgamynda arassa gurnamaga taýýar.",
+        "status_init_box": "Goragly konteýner taýýarlanylýar ({box})...",
+        "status_installing": "Bukja gurnalýar we baglylyklar çözülýär...",
+        "status_exporting": "Programma iş stoly menýusyna goşulýar...",
+        "status_success": "Gurnama üstünlikli tamamlandy! Programmalar menýusyna goşuldy.",
+        "status_success_cli": "Gurnama tamamlandy! Bu buýruk setiri ýa-da kitaphana bukjasy (menýu gysgaltmasy ýok).",
+        "status_export_failed": "Bukja gurnaldy, ýöne menýu gysgaltmasyny goşup bolmady: {error}",
+        "status_error": "Gurnama şowsuz boldy: {error}",
+        "err_no_file": "Bukja faýly görkezilmedi ýa-da faýl ýok.",
+        "err_unsupported": "Goldanylmaýan faýl görnüşi. Goldanylýan formatlar: .rpm, .deb, .flatpak, .flatpakref we .AppImage.",
     },
 }
+
+RTL_LANGS = frozenset({"ar", "ur", "fa", "ps", "he", "prs"})
+LANG_ALIASES = {"prs": "fa", "fa_af": "fa"}
+
 
 def get_language():
     for var in ("LC_ALL", "LC_MESSAGES", "LANGUAGE", "LANG"):
         val = os.environ.get(var, "")
-        if val:
-            code = val.split(":")[0].split(".")[0].split("_")[0].split("@")[0].lower()
+        if not val:
+            continue
+        for entry in val.split(":"):
+            token = entry.split(".")[0].split("@")[0].strip().lower().replace("-", "_")
+            if not token:
+                continue
+            mapped = LANG_ALIASES.get(token)
+            if mapped and mapped in TRANSLATIONS:
+                return mapped
+            code = LANG_ALIASES.get(token.split("_")[0], token.split("_")[0])
             if code in TRANSLATIONS:
                 return code
     return "en"
@@ -1101,7 +1289,7 @@ class SadeemPkgInstallerApp(Adw.Application):
         return 0
 
     def do_activate(self):
-        if LANG in ("ar", "ur"):
+        if LANG in RTL_LANGS:
             Gtk.Widget.set_default_direction(Gtk.TextDirection.RTL)
         if not self.window:
             self.window = SadeemPkgInstallerWindow(self, pkg_path=self.pkg_arg)
