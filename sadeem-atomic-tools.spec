@@ -1,5 +1,5 @@
 Name:           sadeem-atomic-tools
-Version:        %{?pkg_version}%{!?pkg_version:1.0.8}
+Version:        %{?pkg_version}%{!?pkg_version:1.0.9}
 Release:        1
 Summary:        Sadeem Atomic Tools — Shared Fedora Atomic System, Flatpak, Sandbox & Windows Utilities
 License:        GPL-3.0-or-later
@@ -102,6 +102,10 @@ ln -sfn ../sadeem-housekeeping.timer %{buildroot}%{_prefix}/lib/systemd/user/tim
 %{_prefix}/lib/systemd/user/timers.target.wants/sadeem-housekeeping.timer
 
 %changelog
+* Sat Dec 26 2026 Sadeem OS <saifdiv432@users.noreply.github.com> - 1.0.9-1
+- Extract real app name, icon (.DirIcon/embedded), categories, and StartupWMClass from manually installed .AppImage packages in sadeem-pkg-installer
+- Inject fallback StartupWMClass on distrobox-exported .desktop files when omitted upstream so GNOME Shell/Sadeem Bar matches running windows accurately
+
 * Thu Dec 24 2026 Sadeem OS <saifdiv432@users.noreply.github.com> - 1.0.5-1
 - Fix sadeem-pkg-installer desktop export by passing full container .desktop paths, querying package metadata on reinstall, filtering NoDisplay=true, verifying export, refreshing desktop/icon caches, and adding Open App button
 - Upgrade sadeem-windows-exe-handler & shortcut_sync.py with automatic DXVK/VKD3D bottle optimization, working directory (cwd/Path=), safe Z:\ user-space shortcut support, portable & unlinked game auto-pinning, and 1-click Bottles installation

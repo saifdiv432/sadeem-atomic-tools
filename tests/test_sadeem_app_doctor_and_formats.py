@@ -94,6 +94,50 @@ class TestAppDoctorAndFormats(unittest.TestCase):
             res = subprocess.run(["desktop-file-validate", str(df)], capture_output=True, text=True)
             self.assertEqual(res.returncode, 0, f"{df.name}: {res.stdout}\n{res.stderr}")
 
+    def test_pkg_installer_extracts_appimage_wm_class_icon_and_guards_distrobox_desktop(self):
+        pkg_mod = _load_script("sadeem_pkg_installer_mod", "usr/bin/sadeem-pkg-installer")
+
+        with tempfile.TemporaryDirectory() as td:
+            # 1. Fake AppImage implementing --appimage-extract for .desktop and symlinked .DirIcon
+            fake_ai = os.path.join(td, "SampleTool.AppImage")
+            with open(fake_ai, "w", encoding="utf-8") as f:
+                f.write(
+                    "#!/usr/bin/env python3\n"
+                    "import os, sys\n"
+                    "os.makedirs('squashfs-root/usr/share/icons/hicolor/256x256/apps', exist_ok=True)\n"
+                    "pat = sys.argv[2] if len(sys.argv) > 2 else ''\n"
+                    "if pat == '*.desktop':\n"
+                    "    with open('squashfs-root/sample-tool.desktop', 'w') as df:\n"
+                    "        df.write('[Desktop Entry]\\nName=Sample Tool\\nComment=Great App\\nCategories=Development;\\nIcon=sample-tool\\nStartupWMClass=sample-tool-wm\\n')\n"
+                    "elif pat == '.DirIcon':\n"
+                    "    dst = 'squashfs-root/.DirIcon'\n"
+                    "    if not os.path.lexists(dst):\n"
+                    "        os.symlink('usr/share/icons/hicolor/256x256/apps/sample-tool.png', dst)\n"
+                    "elif pat.endswith('sample-tool.png'):\n"
+                    "    with open('squashfs-root/' + pat, 'wb') as pf:\n"
+                    "        pf.write(b'\\x89PNG\\r\\n\\x1a\\nTESTPNG')\n"
+                )
+            os.chmod(fake_ai, 0o755)
+            icons_dir = os.path.join(td, "icons")
+            meta = pkg_mod._extract_appimage_desktop_and_icon(fake_ai, "sample-tool", icons_dir=icons_dir)
+            self.assertEqual(meta["name"], "Sample Tool")
+            self.assertEqual(meta["comment"], "Great App")
+            self.assertEqual(meta["categories"], "Development;")
+            self.assertEqual(meta["startup_wm_class"], "sample-tool-wm")
+            self.assertTrue(meta["icon_value"].endswith("sadeem-store-sample-tool.png"))
+            self.assertTrue(os.path.isfile(meta["icon_value"]))
+
+            # 2. Distrobox exported desktop without StartupWMClass receives original stem before [Desktop Action]
+            d_missing = os.path.join(td, "sadeem-box-org.demo.App.desktop")
+            with open(d_missing, "w", encoding="utf-8") as f:
+                f.write("[Desktop Entry]\nName=Demo\nExec=distrobox-enter\n\n[Desktop Action New]\nName=New\n")
+            self.assertTrue(pkg_mod._ensure_desktop_startup_wm_class(d_missing, "/usr/share/applications/org.demo.App.desktop"))
+            txt = Path(d_missing).read_text(encoding="utf-8")
+            self.assertIn("StartupWMClass=org.demo.App", txt)
+            self.assertLess(txt.index("StartupWMClass=org.demo.App"), txt.index("[Desktop Action New]"))
+            # Already present StartupWMClass is untouched
+            self.assertFalse(pkg_mod._ensure_desktop_startup_wm_class(d_missing, "/usr/share/applications/other.desktop"))
+
 
 if __name__ == "__main__":
     unittest.main()

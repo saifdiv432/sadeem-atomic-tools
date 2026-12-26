@@ -11,6 +11,7 @@ import os
 import re
 import shutil
 import subprocess
+import tempfile
 import threading
 import urllib.parse
 import gi
@@ -230,6 +231,228 @@ def _strip_container_export_label(host_desktop_path, box_name):
             pass
 
 
+_GENERIC_DESKTOP_STEMS = frozenset({"app", "application", "apprun", "default", "launcher", "main", "start"})
+
+
+def _ensure_desktop_startup_wm_class(host_desktop_path, original_desktop_path):
+    """Ensure a distrobox-exported host .desktop file has StartupWMClass matching its original stem."""
+    if not host_desktop_path or not os.path.isfile(host_desktop_path):
+        return False
+    orig_base = os.path.basename(str(original_desktop_path or "").strip())
+    orig_stem = orig_base[:-8] if orig_base.lower().endswith(".desktop") else orig_base
+    if not orig_stem or orig_stem.lower() in _GENERIC_DESKTOP_STEMS:
+        return False
+    try:
+        with open(host_desktop_path, "r", encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return False
+    in_main = False
+    insert_idx = len(lines)
+    for idx, raw in enumerate(lines):
+        s = raw.strip()
+        if s.startswith("[") and s.endswith("]"):
+            if s == "[Desktop Entry]":
+                in_main = True
+                continue
+            if in_main:
+                insert_idx = idx
+                break
+        elif in_main and s.startswith("StartupWMClass=") and s.split("=", 1)[1].strip():
+            return False
+    new_lines = lines[:insert_idx] + [f"StartupWMClass={orig_stem}"] + lines[insert_idx:]
+    try:
+        with open(host_desktop_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(new_lines) + "\n")
+        return True
+    except OSError:
+        return False
+
+
+def _parse_appimage_desktop_fields(desktop_path):
+    """Parse [Desktop Entry] metadata from a .desktop file extracted from an AppImage."""
+    meta = {
+        "name": "",
+        "comment": "",
+        "categories": "",
+        "icon": "",
+        "startup_wm_class": "",
+        "desktop_stem": "",
+        "no_display": "",
+    }
+    if not desktop_path or not os.path.isfile(desktop_path):
+        return meta
+    base = os.path.basename(desktop_path)
+    if base.lower().endswith(".desktop"):
+        meta["desktop_stem"] = base[:-8].strip()
+    try:
+        with open(desktop_path, "r", encoding="utf-8", errors="replace") as f:
+            in_main = False
+            for raw in f:
+                s = raw.strip()
+                if not s or s.startswith("#"):
+                    continue
+                if s.startswith("[") and s.endswith("]"):
+                    if s == "[Desktop Entry]":
+                        in_main = True
+                        continue
+                    if in_main:
+                        break
+                    continue
+                if not in_main or "=" not in s:
+                    continue
+                k, v = s.split("=", 1)
+                k = k.strip()
+                v = v.strip()
+                if k == "Name" and v and not meta["name"]:
+                    meta["name"] = v
+                elif k == "Comment" and v and not meta["comment"]:
+                    meta["comment"] = v
+                elif k == "Categories" and v and not meta["categories"]:
+                    meta["categories"] = v
+                elif k == "Icon" and v and not meta["icon"]:
+                    meta["icon"] = v
+                elif k == "StartupWMClass" and v and not meta["startup_wm_class"]:
+                    meta["startup_wm_class"] = v
+                elif k == "NoDisplay" and not meta["no_display"]:
+                    meta["no_display"] = v.lower()
+    except OSError:
+        pass
+    return meta
+
+
+def _safe_squashfs_relpath(raw_target):
+    """Normalize a relative symlink target inside squashfs-root, rejecting escapes."""
+    if not raw_target:
+        return None
+    norm = os.path.normpath(str(raw_target).lstrip("/"))
+    if norm in ("", ".") or norm.startswith("..") or os.path.isabs(norm):
+        return None
+    return norm
+
+
+def _extract_appimage_desktop_and_icon(appimage_path, slug, icons_dir=None):
+    """Selectively extract embedded .desktop metadata and icon from an AppImage without FUSE."""
+    result = {
+        "name": "",
+        "comment": "",
+        "categories": "",
+        "startup_wm_class": "",
+        "icon_value": "application-x-executable",
+    }
+    if not appimage_path or not os.path.isfile(appimage_path):
+        return result
+    target_icons_dir = os.path.abspath(
+        os.path.expanduser(icons_dir or "~/.local/share/icons/hicolor")
+    )
+    try:
+        with tempfile.TemporaryDirectory(prefix="sadeem-pkg-ai-") as td:
+            subprocess.run(
+                [appimage_path, "--appimage-extract", "*.desktop"],
+                cwd=td,
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=12,
+                check=False,
+            )
+            sq_root = os.path.join(td, "squashfs-root")
+            sq_root_real = os.path.realpath(sq_root)
+            icon_hint = ""
+            if os.path.isdir(sq_root):
+                desks = []
+                for r, _dirs, files in os.walk(sq_root):
+                    rel = os.path.relpath(r, sq_root)
+                    depth = 0 if rel == "." else rel.count(os.sep) + 1
+                    for fn in sorted(files):
+                        if fn.lower().endswith(".desktop"):
+                            fp = os.path.join(r, fn)
+                            if os.path.isfile(fp):
+                                desks.append((depth, fn.lower(), fp))
+                desks.sort()
+                chosen = None
+                for _d, _fn, fp in desks:
+                    parsed = _parse_appimage_desktop_fields(fp)
+                    if parsed.get("no_display") == "true":
+                        if chosen is None:
+                            chosen = parsed
+                        continue
+                    chosen = parsed
+                    break
+                if chosen:
+                    result["name"] = chosen["name"]
+                    result["comment"] = chosen["comment"]
+                    result["categories"] = chosen["categories"]
+                    wm = chosen["startup_wm_class"]
+                    if not wm and chosen["desktop_stem"] and chosen["desktop_stem"].lower() not in _GENERIC_DESKTOP_STEMS:
+                        wm = chosen["desktop_stem"]
+                    result["startup_wm_class"] = wm
+                    icon_hint = chosen["icon"]
+
+            # Extract embedded icon (.DirIcon or Icon= from .desktop), safely resolving relative symlinks
+            patterns = [".DirIcon"]
+            clean_icon = os.path.basename(str(icon_hint or "").strip())
+            if clean_icon and "/" not in clean_icon and ".." not in clean_icon:
+                patterns.extend([
+                    f"{clean_icon}.svg",
+                    f"{clean_icon}.png",
+                    f"usr/share/icons/hicolor/scalable/apps/{clean_icon}.svg",
+                    f"usr/share/icons/hicolor/512x512/apps/{clean_icon}.png",
+                    f"usr/share/icons/hicolor/256x256/apps/{clean_icon}.png",
+                    f"usr/share/icons/hicolor/128x128/apps/{clean_icon}.png",
+                ])
+            for pat in patterns:
+                subprocess.run(
+                    [appimage_path, "--appimage-extract", pat],
+                    cwd=td,
+                    stdin=subprocess.DEVNULL,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    timeout=12,
+                    check=False,
+                )
+                cand = os.path.join(sq_root, pat)
+                if os.path.islink(cand):
+                    rel_target = _safe_squashfs_relpath(os.readlink(cand))
+                    if rel_target:
+                        subprocess.run(
+                            [appimage_path, "--appimage-extract", rel_target],
+                            cwd=td,
+                            stdin=subprocess.DEVNULL,
+                            stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL,
+                            timeout=12,
+                            check=False,
+                        )
+                        cand = os.path.join(sq_root, rel_target)
+                if os.path.isfile(cand):
+                    real_cand = os.path.realpath(cand)
+                    if not (real_cand == sq_root_real or real_cand.startswith(sq_root_real + os.sep)):
+                        continue
+                    with open(real_cand, "rb") as rf:
+                        raw = rf.read(4 * 1024 * 1024)
+                    if not raw:
+                        continue
+                    ext = ""
+                    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                        ext = ".png"
+                    elif b"<svg" in raw[:1024].lower():
+                        ext = ".svg"
+                    if ext:
+                        subdir = "scalable/apps" if ext == ".svg" else "128x128/apps"
+                        dest_dir = os.path.join(target_icons_dir, subdir)
+                        os.makedirs(dest_dir, exist_ok=True)
+                        dest_icon = os.path.join(dest_dir, f"sadeem-store-{slug}{ext}")
+                        with open(dest_icon, "wb") as wf:
+                            wf.write(raw)
+                        os.chmod(dest_icon, 0o644)
+                        result["icon_value"] = dest_icon
+                        break
+    except Exception:
+        pass
+    return result
+
+
 def _export_container_desktops(box_name, desktop_paths, host_apps_dir=None):
     """
     Export container .desktop files by full path via distrobox-export --app
@@ -261,6 +484,7 @@ def _export_container_desktops(box_name, desktop_paths, host_apps_dir=None):
         host_desktop = _find_exported_host_desktop(box_name, desk_path, apps_dir, before_files)
         if res.returncode == 0 and host_desktop:
             _strip_container_export_label(host_desktop, box_name)
+            _ensure_desktop_startup_wm_class(host_desktop, desk_path)
             if host_desktop not in exported:
                 exported.append(host_desktop)
         elif res.returncode == 0:
@@ -1133,21 +1357,37 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             with open(wrapper, "w", encoding="utf-8") as wf:
                 wf.write(wrapper_src)
             os.chmod(wrapper, 0o755)
-            desktop_txt = (
-                "[Desktop Entry]\n"
-                "Type=Application\n"
-                f"Name={stem}\n"
-                f"Path={app_dir}\n"
-                f'Exec="{wrapper}" %U\n'
-                "Icon=application-x-executable\n"
-                "Terminal=false\n"
-                "Categories=Utility;\n"
-                "StartupNotify=true\n"
-            )
+            ai_meta = _extract_appimage_desktop_and_icon(dest_bin, slug)
+            display_name = ai_meta.get("name") or stem
+            icon_val = ai_meta.get("icon_value") or "application-x-executable"
+            categories = ai_meta.get("categories") or "Utility;"
+            if not categories.endswith(";"):
+                categories += ";"
+            desktop_lines = [
+                "[Desktop Entry]",
+                "Type=Application",
+                f"Name={display_name}",
+            ]
+            if ai_meta.get("comment"):
+                desktop_lines.append(f"Comment={ai_meta['comment']}")
+            desktop_lines.extend([
+                f"Path={app_dir}",
+                f'Exec="{wrapper}" %U',
+                f"Icon={icon_val}",
+                "Terminal=false",
+                f"Categories={categories}",
+                "StartupNotify=true",
+            ])
+            if ai_meta.get("startup_wm_class"):
+                desktop_lines.append(f"StartupWMClass={ai_meta['startup_wm_class']}")
+            desktop_txt = "\n".join(desktop_lines) + "\n"
             with open(desktop_path, "w", encoding="utf-8") as df:
                 df.write(desktop_txt)
             if shutil.which("update-desktop-database"):
                 subprocess.run(["update-desktop-database", apps_dir], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8, check=False)
+            user_hicolor = os.path.expanduser("~/.local/share/icons/hicolor")
+            if shutil.which("gtk-update-icon-cache") and os.path.isdir(user_hicolor):
+                subprocess.run(["gtk-update-icon-cache", "-f", "-t", user_hicolor], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=8, check=False)
             GLib.idle_add(self._on_finished, True, _t("status_success"), [desktop_path])
         except Exception as exc:
             GLib.idle_add(self._on_finished, False, str(exc))
