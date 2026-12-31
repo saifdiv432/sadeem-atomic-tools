@@ -104,7 +104,8 @@ class TestAtomicTools18LanguageParity(unittest.TestCase):
 
     def test_flatpak_setup_includes_all_18_languages(self):
         src = (REPO_ROOT / "usr/bin/sadeem-flatpak-setup").read_text(encoding="utf-8")
-        for code in ("ar", "en", "fr", "es", "de", "tr", "ru", "pt", "it", "zh_CN", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk"):
+        self.assertNotIn("zh_CN", src, "Flatpak rejects zh_CN; must use bare zh")
+        for code in ("ar", "en", "fr", "es", "de", "tr", "ru", "pt", "it", "zh", "hi", "ur", "ms", "id", "fa", "ps", "uz", "tk"):
             self.assertIn(code, src, f"sadeem-flatpak-setup missing language {code}")
 
     def test_desktop_files_have_all_18_languages_and_validate(self):

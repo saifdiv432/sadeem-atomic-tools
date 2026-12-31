@@ -12,6 +12,7 @@ import re
 import json
 import locale
 import shlex
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -724,6 +725,7 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
 
         # Clamp container
         clamp = Adw.Clamp(maximum_size=420)
+        clamp.set_vexpand(True)
         clamp.set_margin_top(16)
         clamp.set_margin_bottom(24)
         clamp.set_margin_start(16)
@@ -732,6 +734,7 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
 
         # Content Box
         self.content_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=16)
+        self.content_box.set_vexpand(True)
         clamp.set_child(self.content_box)
 
         # App Icon
@@ -770,6 +773,8 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
         if not can_uninstall:
             # Cannot uninstall warning
             status_page = Adw.StatusPage()
+            status_page.add_css_class("compact")
+            status_page.set_vexpand(True)
             status_page.set_icon_name("dialog-warning-symbolic")
             status_page.set_title(_t("system_app_title"))
             status_page.set_description(_t("system_app_desc"))
@@ -1000,7 +1005,11 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
                                     'elif command -v apt-get >/dev/null 2>&1; then sudo apt-get remove -y "$1"; fi'
                                 )
                                 rm_cmd = ['distrobox', 'enter', box_name, '--', 'sh', '-c', rm_sh, '_', pkg_to_remove]
-                            subprocess.run(rm_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+                            rm_res = subprocess.run(rm_cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=120)
+                            if rm_res.returncode != 0:
+                                error_msg = (rm_res.stderr or rm_res.stdout or f"Container package removal failed (exit {rm_res.returncode})").strip()
+                                GLib.idle_add(self._on_uninstall_finished, False, error_msg)
+                                return
 
                         if matched_store_key and isinstance(store_state, dict):
                             try:
@@ -1010,6 +1019,47 @@ class SadeemUninstallerWindow(Adw.ApplicationWindow):
                                 with open(tmp_st, 'w', encoding='utf-8') as sf:
                                     _json.dump(store_state, sf, indent=2, ensure_ascii=False)
                                 os.replace(tmp_st, store_state_path)
+                            except Exception:
+                                pass
+                    else:
+                        # Local sadeem-store / AppImage user-space app: remove app folder and store state entry too
+                        store_apps_root = os.path.realpath(os.path.expanduser('~/.local/share/sadeem-store/apps'))
+                        gh_state_path = os.path.expanduser('~/.local/share/sadeem-store/github_installed.json')
+                        removed_store_dir = None
+                        if os.path.isfile(gh_state_path):
+                            try:
+                                import json as _json
+                                with open(gh_state_path, 'r', encoding='utf-8') as sf:
+                                    gh_state = _json.load(sf)
+                                if isinstance(gh_state, dict):
+                                    desk_real = os.path.realpath(desktop_path) if desktop_path and os.path.exists(desktop_path) else ''
+                                    for sk, sv in list(gh_state.items()):
+                                        if not isinstance(sv, dict):
+                                            continue
+                                        sv_desk = str(sv.get('desktop_file') or '')
+                                        if sk == app_id or (desk_real and sv_desk and os.path.realpath(sv_desk) == desk_real):
+                                            inst_dir = str(sv.get('install_dir') or '')
+                                            if inst_dir and os.path.isdir(inst_dir):
+                                                real_inst = os.path.realpath(inst_dir)
+                                                if real_inst.startswith(store_apps_root + os.sep):
+                                                    shutil.rmtree(real_inst)
+                                                    removed_store_dir = real_inst
+                                            gh_state.pop(sk, None)
+                                            tmp_gh = gh_state_path + '.tmp'
+                                            with open(tmp_gh, 'w', encoding='utf-8') as sf:
+                                                _json.dump(gh_state, sf, indent=2, ensure_ascii=False)
+                                            os.replace(tmp_gh, gh_state_path)
+                                            break
+                            except Exception:
+                                pass
+                        if not removed_store_dir and meta.get('exec'):
+                            try:
+                                exec_toks = shlex.split(meta['exec'])
+                                exec_bin = exec_toks[0] if exec_toks else ''
+                                if exec_bin and os.path.exists(exec_bin):
+                                    cand_dir = os.path.realpath(os.path.dirname(exec_bin))
+                                    if cand_dir.startswith(store_apps_root + os.sep) and os.path.dirname(cand_dir) == store_apps_root:
+                                        shutil.rmtree(cand_dir)
                             except Exception:
                                 pass
 

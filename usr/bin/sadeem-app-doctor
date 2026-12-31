@@ -958,8 +958,8 @@ def diagnose_launch_failure(
             "container": "",
         }
 
-    # 5. Executable permission missing
-    if ("permission denied" in low or exit_code == 126) and exec_path and os.path.isfile(exec_path):
+    # 5. Executable permission missing (only when the target binary itself lacks +x)
+    if ("permission denied" in low or exit_code == 126) and exec_path and os.path.isfile(exec_path) and not os.access(exec_path, os.X_OK):
         return {
             "kind": "permission_denied",
             "title": _t("permission_title"),
@@ -1126,10 +1126,17 @@ def execute_repair_action(
             return False, _t("err_container_unavailable")
         is_deb = "deb" in box.lower() or "ubuntu" in box.lower()
         if is_deb:
+            q_lib = shlex.quote(lib)
+            q_stem = shlex.quote(lib.split(".so")[0])
             cmd = [
                 "distrobox", "enter", "--no-workdir", box, "--",
                 "sudo", "bash", "-c",
-                f'apt-get update && apt-get install -y "$(dpkg -S {shlex.quote(lib)} 2>/dev/null | head -n1 | cut -d: -f1 || echo {shlex.quote(lib.split(".so")[0])})"',
+                (
+                    f'apt-get update && '
+                    f'PKG=$( (command -v apt-file >/dev/null 2>&1 && apt-file search -l {q_lib} 2>/dev/null | head -n1) '
+                    f'|| apt-cache search --names-only {q_stem} 2>/dev/null | awk \'{{print $1; exit}}\' ); '
+                    f'[ -n "$PKG" ] && apt-get install -y "$PKG"'
+                ),
             ]
         else:
             cmd = [
@@ -1337,12 +1344,15 @@ def _run_gui(args: argparse.Namespace, log_text: str, diagnosis: dict[str, Any])
             self._status_lbl.set_visible(True)
 
             def _worker() -> None:
-                ok, msg = execute_repair_action(
-                    diagnosis,
-                    exec_path=args.exec_path or "",
-                    command=args.command or "",
-                    desktop_file=args.desktop_file or "",
-                )
+                try:
+                    ok, msg = execute_repair_action(
+                        diagnosis,
+                        exec_path=args.exec_path or "",
+                        command=args.command or "",
+                        desktop_file=args.desktop_file or "",
+                    )
+                except Exception as exc:
+                    ok, msg = False, str(exc)
                 GLib.idle_add(self._on_fix_done, ok, msg)
 
             threading.Thread(target=_worker, daemon=True).start()

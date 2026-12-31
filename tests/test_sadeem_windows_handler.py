@@ -1293,7 +1293,8 @@ class TestPhase1AuditAtomicToolsFixes(unittest.TestCase):
             init_src = f.read()
         self.assertIn("command -v distrobox", init_src)
         self.assertNotIn("|| true\n            patch_desktop", init_src)
-        self.assertIn("$HOST_NM_BIN", init_src)
+        self.assertNotIn("misterdownloadmanager", init_src)
+        self.assertIn("--nvidia", init_src)
 
         with open(os.path.join(REPO_ROOT, "usr/bin/sadeem-flatpak-setup"), "r", encoding="utf-8") as f:
             fp_src = f.read()
