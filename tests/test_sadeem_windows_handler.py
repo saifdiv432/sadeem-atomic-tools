@@ -1738,6 +1738,59 @@ class TestPhase3InstallerAndWindowsExperience(unittest.TestCase):
             finally:
                 win.destroy()
 
+    def test_exe_first_run_requires_confirmation_and_restricts_bottles_filesystem(self):
+        handler = _load_handler_module()
+
+        # 1. Bottles overrides must NOT grant --filesystem=host in handler or flatpak-setup
+        with open(os.path.join(REPO_ROOT, "usr/bin/sadeem-windows-exe-handler"), "r", encoding="utf-8") as f:
+            handler_src = f.read()
+        with open(os.path.join(REPO_ROOT, "usr/bin/sadeem-flatpak-setup"), "r", encoding="utf-8") as f:
+            fp_setup_src = f.read()
+        self.assertNotIn("--filesystem=host", handler_src)
+        self.assertNotIn("--filesystem=host", fp_setup_src)
+        for flag in (
+            "--nofilesystem=host",
+            "--filesystem=xdg-download",
+            "--filesystem=xdg-desktop",
+            "--filesystem=xdg-documents",
+            "--filesystem=~/Games:create",
+            "--filesystem=xdg-data/applications",
+        ):
+            self.assertIn(flag, handler_src)
+            self.assertIn(flag, fp_setup_src)
+
+        # 2. Opening a new .exe must pause on confirmation page showing filename + full path without auto-running
+        with tempfile.TemporaryDirectory() as tmp:
+            exe = os.path.join(tmp, "UntrustedSetup.exe")
+            with open(exe, "wb") as f:
+                f.write(b"MZ" + b"\x00" * 64)
+            trust_file = os.path.join(tmp, "trusted-exes.json")
+
+            WinCls = handler.create_runner_window_class()
+            with mock.patch.object(handler, "TRUSTED_EXES_PATH", trust_file), \
+                 mock.patch.object(handler, "is_bottles_installed", return_value=True), \
+                 mock.patch.object(handler.threading, "Thread") as mock_thread:
+                win = WinCls(app=None, target_path=exe)
+                try:
+                    win._start_workflow()
+                    mock_thread.assert_not_called()
+                    self.assertEqual(win.stack.get_visible_child_name(), "confirm")
+                    self.assertIn("UntrustedSetup.exe", win.confirm_file_label.get_text())
+                    self.assertIn(exe, win.confirm_path_label.get_text())
+
+                    # Clicking Run confirms, persists fingerprint, switches to progress, and starts worker
+                    win._on_confirm_run_clicked(win.btn_confirm_run)
+                    self.assertEqual(win.stack.get_visible_child_name(), "progress")
+                    mock_thread.assert_called_once()
+                    self.assertTrue(handler.is_exe_trusted(exe, trust_path=trust_file))
+
+                    # Modifying the file invalidates trust so it asks again
+                    with open(exe, "ab") as f:
+                        f.write(b"CHANGED")
+                    self.assertFalse(handler.is_exe_trusted(exe, trust_path=trust_file))
+                finally:
+                    win.destroy()
+
 
 if __name__ == "__main__":
     unittest.main()

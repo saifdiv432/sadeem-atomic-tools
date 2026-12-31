@@ -39,6 +39,15 @@ BOTTLE_DIR = os.path.expanduser(
 )
 BOTTLES_DATA_ROOT = os.path.expanduser("~/.var/app/com.usebottles.bottles/data/bottles")
 BOTTLE_TUNED_MARKER = os.path.expanduser("~/.local/share/sadeem-windows/bottle-tuned-v1.json")
+TRUSTED_EXES_PATH = os.path.expanduser("~/.local/share/sadeem-windows/trusted-exes.json")
+BOTTLES_OVERRIDE_ARGS = (
+    "--nofilesystem=host",
+    "--filesystem=xdg-download",
+    "--filesystem=xdg-desktop",
+    "--filesystem=xdg-documents",
+    "--filesystem=~/Games:create",
+    "--filesystem=xdg-data/applications",
+)
 
 INSTALLER_NAME_RE = re.compile(
     r"(?:^|[^a-z0-9])(?:setup|install|installer|unins\d*|uninstall|redist|vcredist|"
@@ -76,6 +85,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "An error occurred while attempting to launch {file} inside the Sadeem bottle.",
         "notif_app_added_title": "Windows App Added",
         "notif_app_added_body": "Added {name} to the applications menu",
+        "confirm_run_title": "Confirm Running Windows File",
+        "confirm_run_desc": "Only run Windows executables from trusted sources. This file will run in Bottles with access to shared user folders.",
+        "btn_run_file": "Run File",
     },
     "ar": {
         "app_title": "مشغّل برامج ويندوز — سديم",
@@ -105,6 +117,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "حدث خطأ أثناء محاولة تشغيل الملف:\n{file}",
         "notif_app_added_title": "تطبيق ويندوز جديد",
         "notif_app_added_body": "تمت إضافة {name} إلى قائمة التطبيقات",
+        "confirm_run_title": "تأكيد تشغيل ملف ويندوز",
+        "confirm_run_desc": "شغّل ملفات ويندوز من مصادر موثوقة فقط. سيعمل هذا الملف عبر Bottles مع وصول محصور في مجلدات المستخدم المشتركة.",
+        "btn_run_file": "تشغيل الملف",
     },
     "fr": {
         "app_title": "Exécuteur d'applications Windows (Sadeem)",
@@ -134,6 +149,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Une erreur est survenue lors de la tentative de lancement de {file} dans la bouteille Sadeem.",
         "notif_app_added_title": "Application Windows ajoutée",
         "notif_app_added_body": "{name} a été ajouté au menu des applications",
+        "confirm_run_title": "Confirmer l'exécution du fichier Windows",
+        "confirm_run_desc": "N'exécutez des fichiers Windows que de sources fiables. Ce fichier s'exécutera dans Bottles avec un accès limité aux dossiers partagés.",
+        "btn_run_file": "Exécuter le fichier",
     },
     "es": {
         "app_title": "Lanzador de aplicaciones Windows (Sadeem)",
@@ -163,6 +181,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Ocurrió un error al intentar iniciar {file} dentro de la botella de Sadeem.",
         "notif_app_added_title": "Aplicación de Windows añadida",
         "notif_app_added_body": "Se añadió {name} al menú de aplicaciones",
+        "confirm_run_title": "Confirmar ejecución de archivo de Windows",
+        "confirm_run_desc": "Ejecute archivos de Windows solo de fuentes de confianza. Este archivo se ejecutará en Bottles con acceso limitado a carpetas compartidas.",
+        "btn_run_file": "Ejecutar archivo",
     },
     "de": {
         "app_title": "Windows-App-Starter (Sadeem)",
@@ -192,6 +213,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Beim Starten von {file} in der Sadeem-Flasche ist ein Fehler aufgetreten.",
         "notif_app_added_title": "Windows-App hinzugefügt",
         "notif_app_added_body": "{name} wurde zum Anwendungsmenü hinzugefügt",
+        "confirm_run_title": "Ausführen der Windows-Datei bestätigen",
+        "confirm_run_desc": "Führen Sie Windows-Dateien nur aus vertrauenswürdigen Quellen aus. Diese Datei läuft in Bottles mit begrenztem Zugriff auf freigegebene Ordner.",
+        "btn_run_file": "Datei ausführen",
     },
     "tr": {
         "app_title": "Windows Uygulama Başlatıcısı (Sadeem)",
@@ -221,6 +245,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "{file} dosyasını Sadeem şişesinde başlatırken bir hata oluştu.",
         "notif_app_added_title": "Windows Uygulaması Eklendi",
         "notif_app_added_body": "{name} uygulamalar menüsüne eklendi",
+        "confirm_run_title": "Windows Dosyasını Çalıştırmayı Onayla",
+        "confirm_run_desc": "Yalnızca güvendiğiniz kaynaklardan gelen Windows dosyalarını çalıştırın. Bu dosya, paylaşılan klasörlere sınırlı erişimle Bottles içinde çalışacaktır.",
+        "btn_run_file": "Dosyayı Çalıştır",
     },
     "ru": {
         "app_title": "Запуск приложений Windows (Sadeem)",
@@ -250,6 +277,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Произошла ошибка при попытке запуска {file} в бутылке Sadeem.",
         "notif_app_added_title": "Приложение Windows добавлено",
         "notif_app_added_body": "{name} добавлено в меню приложений",
+        "confirm_run_title": "Подтвердите запуск файла Windows",
+        "confirm_run_desc": "Запускайте файлы Windows только из надёжных источников. Файл будет запущен в Bottles с ограниченным доступом к общим папкам.",
+        "btn_run_file": "Запустить файл",
     },
     "pt": {
         "app_title": "Executor de Aplicações Windows (Sadeem)",
@@ -279,6 +309,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Ocorreu um erro ao tentar iniciar {file} na garrafa Sadeem.",
         "notif_app_added_title": "Aplicação Windows adicionada",
         "notif_app_added_body": "{name} foi adicionado ao menu de aplicações",
+        "confirm_run_title": "Confirmar execução de ficheiro Windows",
+        "confirm_run_desc": "Execute ficheiros Windows apenas de fontes fiáveis. Este ficheiro será executado no Bottles com acesso limitado às pastas partilhadas.",
+        "btn_run_file": "Executar ficheiro",
     },
     "it": {
         "app_title": "Avviatore applicazioni Windows (Sadeem)",
@@ -308,6 +341,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Si è verificato un errore durante l'avvio di {file} nella bottiglia Sadeem.",
         "notif_app_added_title": "App Windows aggiunta",
         "notif_app_added_body": "{name} è stata aggiunta al menu delle applicazioni",
+        "confirm_run_title": "Conferma esecuzione file Windows",
+        "confirm_run_desc": "Esegui file Windows solo da fonti attendibili. Questo file verrà eseguito in Bottles con accesso limitato alle cartelle condivise.",
+        "btn_run_file": "Esegui file",
     },
     "zh": {
         "app_title": "Windows 应用程序运行器 (Sadeem)",
@@ -337,6 +373,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "尝试在 Sadeem 容器中启动 {file} 时发生错误。",
         "notif_app_added_title": "已添加 Windows 应用",
         "notif_app_added_body": "已将 {name} 添加到应用菜单",
+        "confirm_run_title": "确认运行 Windows 文件",
+        "confirm_run_desc": "请仅运行来自可信来源的 Windows 可执行文件。该文件将在 Bottles 中运行，并仅能访问受限的用户共享文件夹。",
+        "btn_run_file": "运行文件",
     },
     "hi": {
         "app_title": "Windows ऐप रनर (Sadeem)",
@@ -366,6 +405,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Sadeem बॉटल के भीतर {file} को लॉन्च करने का प्रयास करते समय एक त्रुटि हुई।",
         "notif_app_added_title": "Windows ऐप जोड़ा गया",
         "notif_app_added_body": "{name} को एप्लिकेशन मेनू में जोड़ दिया गया है",
+        "confirm_run_title": "Windows फ़ाइल चलाने की पुष्टि करें",
+        "confirm_run_desc": "केवल विश्वसनीय स्रोतों से प्राप्त Windows फ़ाइलें ही चलाएँ। यह फ़ाइल Bottles में सीमित साझा फ़ोल्डरों तक पहुँच के साथ चलेगी।",
+        "btn_run_file": "फ़ाइल चलाएँ",
     },
     "ur": {
         "app_title": "ونڈوز ایپ رنر (سدیم)",
@@ -395,6 +437,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "سدیم بوٹل کے اندر {file} چلانے کی کوشش کے دوران خرابی پیش آئی۔",
         "notif_app_added_title": "ونڈوز ایپ شامل ہو گئی",
         "notif_app_added_body": "{name} کو ایپلیکیشن مینو میں شامل کر دیا گیا ہے",
+        "confirm_run_title": "ونڈوز فائل چلانے کی تصدیق کریں",
+        "confirm_run_desc": "صرف قابلِ اعتماد ذرائع سے حاصل کردہ ونڈوز فائلیں چلائیں۔ یہ فائل Bottles میں محدود مشترکہ فولڈرز تک رسائی کے ساتھ چلے گی۔",
+        "btn_run_file": "فائل چلائیں",
     },
     "ms": {
         "app_title": "Pelancar Aplikasi Windows (Sadeem)",
@@ -424,6 +469,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Ralat berlaku semasa cuba melancarkan {file} di dalam botol Sadeem.",
         "notif_app_added_title": "Aplikasi Windows Ditambah",
         "notif_app_added_body": "{name} telah ditambah ke menu aplikasi",
+        "confirm_run_title": "Sahkan Menjalankan Fail Windows",
+        "confirm_run_desc": "Hanya jalankan fail Windows daripada sumber yang dipercayai. Fail ini akan dijalankan dalam Bottles dengan akses terhad ke folder pengguna.",
+        "btn_run_file": "Jalankan Fail",
     },
     "id": {
         "app_title": "Peluncur Aplikasi Windows (Sadeem)",
@@ -453,6 +501,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "Terjadi kesalahan saat mencoba menjalankan {file} di dalam botol Sadeem.",
         "notif_app_added_title": "Aplikasi Windows Ditambahkan",
         "notif_app_added_body": "{name} telah ditambahkan ke menu aplikasi",
+        "confirm_run_title": "Konfirmasi Menjalankan Berkas Windows",
+        "confirm_run_desc": "Hanya jalankan berkas Windows dari sumber terpercaya. Berkas ini akan berjalan di Bottles dengan akses terbatas ke folder bersama.",
+        "btn_run_file": "Jalankan Berkas",
     },
     "fa": {
         "app_title": "اجراکننده برنامه‌های ویندوز (سدیم)",
@@ -482,6 +533,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "هنگام تلاش برای اجرای {file} در محیط سدیم خطایی رخ داد.",
         "notif_app_added_title": "برنامه ویندوز اضافه شد",
         "notif_app_added_body": "{name} به منوی برنامه‌ها اضافه شد",
+        "confirm_run_title": "تأیید اجرای فایل ویندوز",
+        "confirm_run_desc": "فایل‌های ویندوز را فقط از منابع معتبر اجرا کنید. این فایل در Bottles با دسترسی محدود به پوشه‌های مشترک کاربر اجرا می‌شود.",
+        "btn_run_file": "اجرای فایل",
     },
     "ps": {
         "app_title": "د وینډوز کاريالونو چلوونکی (سدیم)",
@@ -511,6 +565,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "د سدیم بوټل دننه د {file} د چلولو پر مهال تېروتنه رامنځته شوه.",
         "notif_app_added_title": "د وینډوز کاريال ورزیات شو",
         "notif_app_added_body": "{name} د کاريالونو مینو ته ورزیات شو",
+        "confirm_run_title": "د وینډوز فایل د چلولو تایید",
+        "confirm_run_desc": "د وینډوز فایلونه یوازې له باوري سرچینو څخه وچلوئ. دا فایل به په Bottles کې د کارن محدودو شریکو پوښیو ته له لاسرسي سره وچلېږي.",
+        "btn_run_file": "فایل چلول",
     },
     "uz": {
         "app_title": "Windows ilovalarini ishga tushirgich (Sadeem)",
@@ -540,6 +597,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "{file} faylini Sadeem konteynerida ishga tushirishda xatolik yuz berdi.",
         "notif_app_added_title": "Windows ilovasi qoʻshildi",
         "notif_app_added_body": "{name} ilovalar menyusiga qoʻshildi",
+        "confirm_run_title": "Windows faylini ishga tushirishni tasdiqlang",
+        "confirm_run_desc": "Windows fayllarini faqat ishonchli manbalardan ishga tushiring. Ushbu fayl Bottles ichida cheklangan umumiy papkalarga kirish bilan ishlaydi.",
+        "btn_run_file": "Faylni ishga tushirish",
     },
     "tk": {
         "app_title": "Windows programma işletiji (Sadeem)",
@@ -569,6 +629,9 @@ TRANSLATIONS = {
         "err_launch_failed_desc": "{file} faýlyny Sadeem gurşawynda işletmäge synanyşylanda säwlik ýüze çykdy.",
         "notif_app_added_title": "Windows programmasy goşuldy",
         "notif_app_added_body": "{name} programmalar menýusyna goşuldy",
+        "confirm_run_title": "Windows faýlyny işletmegi tassyklaň",
+        "confirm_run_desc": "Windows faýllaryny diňe ygtybarly çeşmelerden işlediň. Bu faýl Bottles içinde çäklendirilen paýlaşylýan bukjalara ygtyýar bilen işlär.",
+        "btn_run_file": "Faýly işletmek",
     },
 }
 
@@ -855,8 +918,68 @@ def ensure_bottle_optimized(bottle_name=BOTTLE_NAME, bottle_dir=BOTTLE_DIR, mark
     return False
 
 
+def _exe_fingerprint(path):
+    """Return a tamper-evident (realpath, size, mtime_ns) fingerprint dict for an executable, or None."""
+    if not path or not os.path.isfile(path):
+        return None
+    try:
+        real = os.path.realpath(path)
+        st = os.stat(real)
+        return {"path": real, "size": int(st.st_size), "mtime_ns": int(st.st_mtime_ns)}
+    except OSError:
+        return None
+
+
+def is_exe_trusted(path, trust_path=None):
+    """Return True iff the exact unchanged executable was previously confirmed by the user."""
+    fp = _exe_fingerprint(path)
+    if not fp:
+        return False
+    store_path = trust_path or TRUSTED_EXES_PATH
+    if not os.path.isfile(store_path):
+        return False
+    try:
+        with open(store_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if not isinstance(data, dict):
+            return False
+        rec = data.get(fp["path"])
+        return (
+            isinstance(rec, dict)
+            and rec.get("size") == fp["size"]
+            and rec.get("mtime_ns") == fp["mtime_ns"]
+        )
+    except Exception:
+        return False
+
+
+def mark_exe_trusted(path, trust_path=None):
+    """Persist confirmation fingerprint for an executable so future unchanged runs don't re-prompt."""
+    fp = _exe_fingerprint(path)
+    if not fp:
+        return False
+    store_path = trust_path or TRUSTED_EXES_PATH
+    data = {}
+    if os.path.isfile(store_path):
+        try:
+            with open(store_path, "r", encoding="utf-8") as f:
+                loaded = json.load(f)
+            if isinstance(loaded, dict):
+                data = loaded
+        except Exception:
+            data = {}
+    data[fp["path"]] = {"size": fp["size"], "mtime_ns": fp["mtime_ns"]}
+    try:
+        os.makedirs(os.path.dirname(os.path.abspath(store_path)), mode=0o700, exist_ok=True)
+        with open(store_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2)
+        return True
+    except OSError:
+        return False
+
+
 def _install_bottles_flatpak():
-    """Install com.usebottles.bottles from Flathub and grant required filesystem overrides."""
+    """Install com.usebottles.bottles from Flathub and grant scoped filesystem overrides."""
     commands = [
         ["flatpak", "install", "-y", "--noninteractive", "--system", "flathub", "com.usebottles.bottles"],
         ["flatpak", "install", "-y", "--noninteractive", "--user", "flathub", "com.usebottles.bottles"],
@@ -886,8 +1009,7 @@ def _install_bottles_flatpak():
                     "flatpak",
                     "override",
                     "--user",
-                    "--filesystem=host",
-                    "--filesystem=xdg-data/applications",
+                    *BOTTLES_OVERRIDE_ARGS,
                     "com.usebottles.bottles",
                 ],
                 stdin=subprocess.DEVNULL,
@@ -1310,6 +1432,18 @@ def create_runner_window_class():
                 border-radius: 9999px;
                 padding: 16px;
             }
+            .sadeem-warn-badge {
+                background-color: alpha(#e5a50a, 0.14);
+                border: 1px solid alpha(#e5a50a, 0.32);
+                color: @warning_color;
+                border-radius: 9999px;
+                padding: 16px;
+            }
+            .confirm-path-box {
+                background-color: alpha(@window_fg_color, 0.06);
+                border-radius: 10px;
+                padding: 8px 12px;
+            }
             .dim-label {
                 opacity: 0.75;
             }
@@ -1511,6 +1645,86 @@ def create_runner_window_class():
             error_box.append(self.error_btn_box)
 
             self.stack.add_named(error_box, "error")
+
+            # ---------------- Page 3: First-Run Confirmation View ----------------
+            confirm_box = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL,
+                spacing=12,
+                margin_top=20,
+                margin_bottom=20,
+                margin_start=28,
+                margin_end=28,
+                valign=Gtk.Align.CENTER,
+            )
+
+            warn_badge_box = Gtk.Box(
+                orientation=Gtk.Orientation.VERTICAL,
+                halign=Gtk.Align.CENTER,
+                valign=Gtk.Align.CENTER,
+            )
+            warn_badge_box.set_size_request(68, 68)
+            warn_badge_box.add_css_class("sadeem-warn-badge")
+
+            warn_icon = Gtk.Image.new_from_icon_name("security-medium-symbolic")
+            warn_icon.set_pixel_size(36)
+            warn_badge_box.append(warn_icon)
+            confirm_box.append(warn_badge_box)
+
+            self.confirm_title_label = Gtk.Label(label=_t("confirm_run_title"))
+            self.confirm_title_label.add_css_class("title-3")
+            self.confirm_title_label.set_wrap(True)
+            self.confirm_title_label.set_justify(Gtk.Justification.CENTER)
+            confirm_box.append(self.confirm_title_label)
+
+            self.confirm_file_label = Gtk.Label()
+            self.confirm_file_label.add_css_class("heading")
+            self.confirm_file_label.set_ellipsize(Pango.EllipsizeMode.END)
+            self.confirm_file_label.set_justify(Gtk.Justification.CENTER)
+            confirm_box.append(self.confirm_file_label)
+
+            path_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            path_box.add_css_class("confirm-path-box")
+            self.confirm_path_label = Gtk.Label()
+            self.confirm_path_label.add_css_class("mono-view")
+            self.confirm_path_label.add_css_class("dim-label")
+            self.confirm_path_label.set_direction(Gtk.TextDirection.LTR)
+            self.confirm_path_label.set_wrap(True)
+            self.confirm_path_label.set_wrap_mode(Pango.WrapMode.CHAR)
+            self.confirm_path_label.set_selectable(True)
+            self.confirm_path_label.set_justify(Gtk.Justification.CENTER)
+            path_box.append(self.confirm_path_label)
+            confirm_box.append(path_box)
+
+            self.confirm_desc_label = Gtk.Label(label=_t("confirm_run_desc"))
+            self.confirm_desc_label.add_css_class("body")
+            self.confirm_desc_label.add_css_class("dim-label")
+            self.confirm_desc_label.set_wrap(True)
+            self.confirm_desc_label.set_justify(Gtk.Justification.CENTER)
+            confirm_box.append(self.confirm_desc_label)
+
+            confirm_btn_box = Gtk.Box(
+                orientation=Gtk.Orientation.HORIZONTAL,
+                spacing=12,
+                halign=Gtk.Align.CENTER,
+                margin_top=8,
+            )
+
+            self.btn_confirm_cancel = Gtk.Button(label=_t("btn_cancel"))
+            self.btn_confirm_cancel.add_css_class("pill")
+            self.btn_confirm_cancel.set_size_request(120, 36)
+            self.btn_confirm_cancel.connect("clicked", self._on_cancel_clicked)
+            confirm_btn_box.append(self.btn_confirm_cancel)
+
+            self.btn_confirm_run = Gtk.Button(label=_t("btn_run_file"))
+            self.btn_confirm_run.add_css_class("pill")
+            self.btn_confirm_run.add_css_class("suggested-action")
+            self.btn_confirm_run.set_size_request(140, 36)
+            self.btn_confirm_run.connect("clicked", self._on_confirm_run_clicked)
+            confirm_btn_box.append(self.btn_confirm_run)
+
+            confirm_box.append(confirm_btn_box)
+
+            self.stack.add_named(confirm_box, "confirm")
             self.stack.set_visible_child_name("progress")
 
         def _on_destroy(self, *_args):
@@ -1583,9 +1797,20 @@ def create_runner_window_class():
                 return True
             return False
 
+        def _on_confirm_run_clicked(self, _btn):
+            if self._is_busy or not self.target_path:
+                return
+            mark_exe_trusted(self.target_path)
+            self._is_cancelled = False
+            self._is_busy = True
+            self.stack.set_visible_child_name("progress")
+            threading.Thread(target=self._worker_thread, daemon=True).start()
+
         def _on_install_bottles_clicked(self, _btn):
             if self._is_busy:
                 return
+            if self.target_path:
+                mark_exe_trusted(self.target_path)
             self._is_busy = True
             self._is_cancelled = False
             self.stack.set_visible_child_name("progress")
@@ -1684,8 +1909,16 @@ def create_runner_window_class():
                 )
                 return False
 
-            # 3. Check bottle and start runner thread
+            # 3. Require explicit user confirmation on first run of this executable
+            if not is_exe_trusted(self.target_path):
+                self.confirm_file_label.set_text(os.path.basename(self.target_path))
+                self.confirm_path_label.set_text(self.target_path)
+                self.stack.set_visible_child_name("confirm")
+                return False
+
+            # 4. Already confirmed unchanged executable -> start runner thread
             self._is_busy = True
+            self.stack.set_visible_child_name("progress")
             threading.Thread(target=self._worker_thread, daemon=True).start()
             return False
 
