@@ -800,7 +800,8 @@ class TestSadeemWindowsSyncAndHandler(unittest.TestCase):
         for unit_rel in (
             "usr/lib/binfmt.d/sadeem-windows-exe.conf",
             "usr/lib/systemd/system/sadeem-flatpak-setup.service",
-            "usr/lib/systemd/system/multi-user.target.wants/sadeem-flatpak-setup.service",
+            "usr/lib/systemd/system/sadeem-flatpak-setup.timer",
+            "usr/lib/systemd/system/timers.target.wants/sadeem-flatpak-setup.timer",
             "usr/lib/systemd/user/sadeem-init-sandbox.service",
             "usr/lib/systemd/user/default.target.wants/sadeem-init-sandbox.service",
             "usr/lib/systemd/user/sadeem-housekeeping.service",
@@ -846,9 +847,16 @@ class TestWave1SecurityAndCorrectness(unittest.TestCase):
             encoding="utf-8",
         ) as f:
             unit = f.read()
-        self.assertIn("StartLimitIntervalSec=120s", unit)
-        self.assertIn("StartLimitBurst=3", unit)
-        self.assertIn("RestartSec=15", unit)
+        self.assertNotIn("network-online.target", unit)
+        self.assertIn("ConditionPathExists=!/var/lib/sadeem/default-flatpaks-installed", unit)
+        with open(
+            os.path.join(REPO_ROOT, "usr/lib/systemd/system/sadeem-flatpak-setup.timer"),
+            "r",
+            encoding="utf-8",
+        ) as f:
+            timer = f.read()
+        self.assertIn("OnBootSec=45s", timer)
+        self.assertIn("OnUnitActiveSec=15min", timer)
 
     def test_uninstaller_rpm_qf_gdk_distrobox_and_windows_lnk_exclusion(self):
         import inspect

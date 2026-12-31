@@ -1,0 +1,12 @@
+[Unit]
+Description=Post-boot Sadeem Flatpak Default Applications Setup Timer
+ConditionPathExists=/usr/bin/flatpak
+ConditionPathExists=!/var/lib/sadeem/default-flatpaks-installed
+
+[Timer]
+OnBootSec=45s
+OnUnitActiveSec=15min
+Unit=sadeem-flatpak-setup.service
+
+[Install]
+WantedBy=timers.target

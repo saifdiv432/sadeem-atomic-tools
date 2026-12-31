@@ -1,18 +1,11 @@
 [Unit]
 Description=Sadeem Flatpak System Setup and Default Applications
-Wants=network-online.target
-After=network-online.target flatpak-configure-languages.service sadeem-theme-overrides.service
+After=flatpak-configure-languages.service sadeem-theme-overrides.service
 ConditionPathExists=/usr/bin/flatpak
-StartLimitIntervalSec=120s
-StartLimitBurst=3
+ConditionPathExists=!/var/lib/sadeem/default-flatpaks-installed
 
 [Service]
-Type=simple
+Type=oneshot
 ExecStart=/usr/bin/sadeem-flatpak-setup
-Restart=on-failure
-RestartSec=15
 StandardOutput=journal
 StandardError=journal
-
-[Install]
-WantedBy=multi-user.target

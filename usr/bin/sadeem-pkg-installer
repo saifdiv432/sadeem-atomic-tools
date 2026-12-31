@@ -1287,8 +1287,13 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
             return
 
         try:
-            size_mb = os.path.getsize(self.pkg_path) / (1024 * 1024)
-            size_str = f"{size_mb:.1f} MB" if size_mb >= 1.0 else f"{int(size_mb * 1024)} KB"
+            size_bytes = os.path.getsize(self.pkg_path)
+            if size_bytes >= 1024 * 1024:
+                size_str = f"{size_bytes / (1024 * 1024):.1f} MB"
+            elif size_bytes >= 1024:
+                size_str = f"{max(1, int(round(size_bytes / 1024)))} KB"
+            else:
+                size_str = f"{size_bytes} B"
             self.info_label.set_text(f"{pkg_type_str} • {size_str}")
         except Exception:
             self.info_label.set_text(pkg_type_str)

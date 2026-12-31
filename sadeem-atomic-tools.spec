@@ -1,5 +1,5 @@
 Name:           sadeem-atomic-tools
-Version:        %{?pkg_version}%{!?pkg_version:1.0.10}
+Version:        %{?pkg_version}%{!?pkg_version:1.0.11}
 Release:        1
 Summary:        Sadeem Atomic Tools — Shared Fedora Atomic System, Flatpak, Sandbox & Windows Utilities
 License:        GPL-3.0-or-later
@@ -62,8 +62,9 @@ install -D -m 0644 usr/share/icons/hicolor/scalable/apps/sadeem-box.svg %{buildr
 install -D -m 0644 usr/share/icons/hicolor/scalable/apps/sadeem-updater.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/sadeem-updater.svg
 
 install -D -m 0644 usr/lib/systemd/system/sadeem-flatpak-setup.service %{buildroot}%{_prefix}/lib/systemd/system/sadeem-flatpak-setup.service
-install -d -m 0755 %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants
-ln -sfn ../sadeem-flatpak-setup.service %{buildroot}%{_prefix}/lib/systemd/system/multi-user.target.wants/sadeem-flatpak-setup.service
+install -D -m 0644 usr/lib/systemd/system/sadeem-flatpak-setup.timer %{buildroot}%{_prefix}/lib/systemd/system/sadeem-flatpak-setup.timer
+install -d -m 0755 %{buildroot}%{_prefix}/lib/systemd/system/timers.target.wants
+ln -sfn ../sadeem-flatpak-setup.timer %{buildroot}%{_prefix}/lib/systemd/system/timers.target.wants/sadeem-flatpak-setup.timer
 
 install -D -m 0644 usr/lib/systemd/user/sadeem-init-sandbox.service %{buildroot}%{_prefix}/lib/systemd/user/sadeem-init-sandbox.service
 install -d -m 0755 %{buildroot}%{_prefix}/lib/systemd/user/default.target.wants
@@ -94,7 +95,8 @@ ln -sfn ../sadeem-housekeeping.timer %{buildroot}%{_prefix}/lib/systemd/user/tim
 %{_datadir}/icons/hicolor/scalable/apps/sadeem-box.svg
 %{_datadir}/icons/hicolor/scalable/apps/sadeem-updater.svg
 %{_prefix}/lib/systemd/system/sadeem-flatpak-setup.service
-%{_prefix}/lib/systemd/system/multi-user.target.wants/sadeem-flatpak-setup.service
+%{_prefix}/lib/systemd/system/sadeem-flatpak-setup.timer
+%{_prefix}/lib/systemd/system/timers.target.wants/sadeem-flatpak-setup.timer
 %{_prefix}/lib/systemd/user/sadeem-init-sandbox.service
 %{_prefix}/lib/systemd/user/default.target.wants/sadeem-init-sandbox.service
 %{_prefix}/lib/systemd/user/sadeem-housekeeping.service

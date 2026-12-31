@@ -1562,18 +1562,18 @@ def create_runner_window_class():
                 valign=Gtk.Align.CENTER,
             )
 
-            err_badge_box = Gtk.Box(
+            self.err_badge_box = Gtk.Box(
                 orientation=Gtk.Orientation.VERTICAL,
                 halign=Gtk.Align.CENTER,
                 valign=Gtk.Align.CENTER,
             )
-            err_badge_box.set_size_request(68, 68)
-            err_badge_box.add_css_class("sadeem-error-badge")
+            self.err_badge_box.set_size_request(68, 68)
+            self.err_badge_box.add_css_class("sadeem-error-badge")
 
-            err_icon = Gtk.Image.new_from_icon_name("dialog-error-symbolic")
-            err_icon.set_pixel_size(36)
-            err_badge_box.append(err_icon)
-            error_box.append(err_badge_box)
+            self.err_icon = Gtk.Image.new_from_icon_name("dialog-error-symbolic")
+            self.err_icon.set_pixel_size(36)
+            self.err_badge_box.append(self.err_icon)
+            error_box.append(self.err_badge_box)
 
             self.err_title_label = Gtk.Label()
             self.err_title_label.add_css_class("title-3")
@@ -1853,8 +1853,14 @@ def create_runner_window_class():
             self.btn_open_welcome.set_visible(show_welcome)
             self.btn_open_bottles.set_visible(show_bottles)
             if show_install_bottles:
+                self.err_icon.set_from_icon_name("system-software-install-symbolic")
+                self.err_badge_box.remove_css_class("sadeem-error-badge")
+                self.err_badge_box.add_css_class("sadeem-warn-badge")
                 self.btn_close.remove_css_class("suggested-action")
             else:
+                self.err_icon.set_from_icon_name("dialog-error-symbolic")
+                self.err_badge_box.remove_css_class("sadeem-warn-badge")
+                self.err_badge_box.add_css_class("sadeem-error-badge")
                 self.btn_close.add_css_class("suggested-action")
 
             if details and details.strip():
