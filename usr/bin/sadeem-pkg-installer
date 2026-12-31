@@ -154,6 +154,86 @@ def _get_package_desktop_paths(box_name, abs_pkg_path, is_rpm):
         return set()
 
 
+def _verify_package_installed(box_name, abs_pkg_path, is_rpm):
+    """Verify via dpkg -s (.deb) or rpm -q (.rpm) that the package is actually installed in the container."""
+    try:
+        if is_rpm:
+            pkg_name = ""
+            if shutil.which("rpm"):
+                q = subprocess.run(
+                    ["rpm", "-qp", "--qf", "%{NAME}\n", "--", abs_pkg_path],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if q.returncode == 0 and q.stdout.strip():
+                    pkg_name = q.stdout.strip().splitlines()[0].strip()
+            if not pkg_name:
+                q = subprocess.run(
+                    ["distrobox", "enter", "--no-workdir", box_name, "--", "rpm", "-qp", "--qf", "%{NAME}\n", "--", abs_pkg_path],
+                    stdin=subprocess.DEVNULL,
+                    capture_output=True,
+                    text=True,
+                    check=False,
+                )
+                if q.returncode == 0 and q.stdout.strip():
+                    pkg_name = q.stdout.strip().splitlines()[0].strip()
+            if not pkg_name:
+                return False, "Could not read RPM package name for verification."
+            chk = subprocess.run(
+                ["distrobox", "enter", "--no-workdir", box_name, "--", "rpm", "-q", "--", pkg_name],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if chk.returncode == 0:
+                return True, ""
+            return False, (chk.stderr or chk.stdout or f"Package '{pkg_name}' is not installed.").strip()
+
+        name_res = subprocess.run(
+            ["distrobox", "enter", "--no-workdir", box_name, "--", "dpkg-deb", "-f", "--", abs_pkg_path, "Package"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        pkg_name = (name_res.stdout or "").strip().splitlines()[0].strip() if name_res.returncode == 0 and name_res.stdout.strip() else ""
+        if not pkg_name:
+            return False, (name_res.stderr or name_res.stdout or "Could not read .deb package name for verification.").strip()
+
+        arch_res = subprocess.run(
+            ["distrobox", "enter", "--no-workdir", box_name, "--", "dpkg-deb", "-f", "--", abs_pkg_path, "Architecture"],
+            stdin=subprocess.DEVNULL,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        pkg_arch = (arch_res.stdout or "").strip().splitlines()[0].strip() if arch_res.returncode == 0 and arch_res.stdout.strip() else ""
+
+        candidates = [f"{pkg_name}:{pkg_arch}", pkg_name] if pkg_arch and pkg_arch != "all" else [pkg_name]
+        last_err = ""
+        for spec in candidates:
+            chk = subprocess.run(
+                ["distrobox", "enter", "--no-workdir", box_name, "--", "dpkg", "-s", "--", spec],
+                stdin=subprocess.DEVNULL,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            if chk.returncode == 0:
+                for line in (chk.stdout or "").splitlines():
+                    if line.strip() == "Status: install ok installed":
+                        return True, ""
+                last_err = f"Package '{pkg_name}' is not fully installed."
+            else:
+                last_err = (chk.stderr or chk.stdout or f"Package '{pkg_name}' is not installed.").strip()
+        return False, last_err or f"Package '{pkg_name}' is not installed."
+    except Exception as exc:
+        return False, str(exc)
+
+
 def _filter_visible_container_desktops(box_name, desktop_paths):
     """Filter out NoDisplay=true / Hidden=true .desktop files inside the container."""
     visible = []
@@ -1455,7 +1535,7 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
                 install_cmd = [
                     "distrobox", "enter", box_name, "--",
                     "sudo", "bash", "-c",
-                    'apt-get update && (DEBIAN_FRONTEND=noninteractive apt-get install -y "$1" || DEBIAN_FRONTEND=noninteractive apt-get install -f -y)',
+                    'apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y "$1"',
                     "_", abs_pkg_path
                 ]
 
@@ -1465,6 +1545,11 @@ class SadeemPkgInstallerWindow(Adw.ApplicationWindow):
                 lines = raw_err.splitlines()
                 err_summary = "\n".join(lines[-6:]) if len(lines) > 6 else raw_err
                 GLib.idle_add(self._on_finished, False, err_summary or "Process exited with error")
+                return
+
+            verified, verify_err = _verify_package_installed(box_name, abs_pkg_path, is_rpm)
+            if not verified:
+                GLib.idle_add(self._on_finished, False, verify_err or "Package installation verification failed")
                 return
         except Exception as e:
             GLib.idle_add(self._on_finished, False, str(e))

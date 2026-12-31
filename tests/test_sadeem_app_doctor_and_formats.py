@@ -77,7 +77,8 @@ class TestAppDoctorAndFormats(unittest.TestCase):
         self.assertIn("_install_flatpak_file", pkg_src)
         self.assertIn("_install_appimage_file", pkg_src)
         self.assertIn('os.path.exists("/sys/module/nvidia")', pkg_src)
-        self.assertIn("apt-get install -f -y", pkg_src)
+        self.assertNotIn("apt-get install -f -y", pkg_src)
+        self.assertIn("_verify_package_installed", pkg_src)
         self.assertIn("application/vnd.flatpak.ref", desk_src)
         self.assertIn("application/vnd.appimage", desk_src)
         self.assertIn("sadeem-app-doctor", spec_src)
@@ -137,6 +138,125 @@ class TestAppDoctorAndFormats(unittest.TestCase):
             self.assertLess(txt.index("StartupWMClass=org.demo.App"), txt.index("[Desktop Action New]"))
             # Already present StartupWMClass is untouched
             self.assertFalse(pkg_mod._ensure_desktop_startup_wm_class(d_missing, "/usr/share/applications/other.desktop"))
+
+    def test_deb_installer_rejects_unmet_dependency_and_verifies_dpkg_status(self):
+        """Regression test: failing .deb must NEVER report success via `|| apt-get install -f` or unverified dpkg status."""
+        from unittest import mock
+
+        pkg_mod = _load_script("sadeem_pkg_deb_verify_mod", "usr/bin/sadeem-pkg-installer")
+
+        def run_deb_scenario(apt_install_rc: int, dpkg_installed: bool, pkg_name: str = "demo-broken-app"):
+            with tempfile.TemporaryDirectory() as td:
+                deb_path = os.path.join(td, f"{pkg_name}_1.0_all.deb")
+                Path(deb_path).write_bytes(b"!<arch>\n")
+
+                bin_dir = os.path.join(td, "bin")
+                os.makedirs(bin_dir, exist_ok=True)
+                marker = os.path.join(td, "installed.flag")
+
+                # Stub apt-get behaving like real apt-get:
+                # - `apt-get update` -> 0
+                # - `apt-get install -f -y` -> 0 ("0 upgraded, 0 newly installed")
+                # - `apt-get install -y <file.deb>` -> apt_install_rc (and creates marker only if dpkg_installed)
+                apt_script = (
+                    "#!/bin/bash\n"
+                    'if [ "$1" = "update" ]; then exit 0; fi\n'
+                    'for a in "$@"; do\n'
+                    '  if [ "$a" = "-f" ]; then\n'
+                    '    echo "0 upgraded, 0 newly installed, 0 to remove and 0 not upgraded."\n'
+                    "    exit 0\n"
+                    "  fi\n"
+                    "done\n"
+                    f"if [ {apt_install_rc} -ne 0 ]; then\n"
+                    '  echo "E: Unable to correct problems, you have held broken packages." >&2\n'
+                    f"  exit {apt_install_rc}\n"
+                    "fi\n"
+                    f"if [ {'1' if dpkg_installed else '0'} = 1 ]; then touch '{marker}'; fi\n"
+                    "exit 0\n"
+                )
+                dpkg_deb_script = (
+                    "#!/bin/bash\n"
+                    'if [ "$1" = "-c" ]; then exit 0; fi\n'
+                    'if [ "$1" = "-f" ]; then\n'
+                    '  for a in "$@"; do last="$a"; done\n'
+                    f'  if [ "$last" = "Package" ]; then echo "{pkg_name}"; exit 0; fi\n'
+                    '  if [ "$last" = "Architecture" ]; then echo "all"; exit 0; fi\n'
+                    "fi\n"
+                    "exit 0\n"
+                )
+                dpkg_script = (
+                    "#!/bin/bash\n"
+                    'if [ "$1" = "-s" ]; then\n'
+                    f'  if [ -f "{marker}" ]; then\n'
+                    f'    printf "Package: {pkg_name}\\nStatus: install ok installed\\nArchitecture: all\\n"\n'
+                    "    exit 0\n"
+                    "  else\n"
+                    f'    echo "dpkg-query: package \'{pkg_name}\' is not installed" >&2\n'
+                    "    exit 1\n"
+                    "  fi\n"
+                    "fi\n"
+                    "exit 1\n"
+                )
+                for name, body in (("apt-get", apt_script), ("dpkg-deb", dpkg_deb_script), ("dpkg", dpkg_script)):
+                    p = os.path.join(bin_dir, name)
+                    Path(p).write_text(body, encoding="utf-8")
+                    os.chmod(p, 0o755)
+
+                stub_env = os.environ.copy()
+                stub_env["PATH"] = f"{bin_dir}:{stub_env.get('PATH', '')}"
+
+                real_run = subprocess.run
+
+                def fake_run(cmd, *args, **kwargs):
+                    # Unwrap `distrobox enter [--no-workdir] <box> -- [sudo] <inner...>`
+                    if isinstance(cmd, list) and cmd[:2] == ["distrobox", "enter"] and "--" in cmd:
+                        inner = cmd[cmd.index("--") + 1:]
+                        if inner and inner[0] == "sudo":
+                            inner = inner[1:]
+                        if inner and inner[0] == "find":
+                            return subprocess.CompletedProcess(cmd, 0, "", "")
+                        kw = dict(kwargs)
+                        kw["env"] = stub_env
+                        return real_run(inner, *args, **kw)
+                    return real_run(cmd, *args, **kwargs)
+
+                finished_calls = []
+
+                class DummyWin:
+                    pkg_path = deb_path
+                    _update_status = lambda self, _t: None
+
+                    def _on_finished(self, ok, msg, desktops=None):
+                        finished_calls.append((ok, msg, desktops))
+
+                win = DummyWin()
+
+                def immediate_idle(fn, *args):
+                    fn(*args)
+                    return 0
+
+                with (
+                    mock.patch.object(pkg_mod, "_distrobox_container_exists", return_value=True),
+                    mock.patch.object(pkg_mod.subprocess, "run", side_effect=fake_run),
+                    mock.patch.object(pkg_mod.GLib, "idle_add", side_effect=immediate_idle),
+                ):
+                    pkg_mod.SadeemPkgInstallerWindow._run_install_thread(win)
+
+                self.assertEqual(len(finished_calls), 1)
+                return finished_calls[0]
+
+        # 1. Exact bug from audit: apt-get install fails (rc=100), apt-get install -f returns 0 -> MUST FAIL!
+        ok1, msg1, _ = run_deb_scenario(apt_install_rc=100, dpkg_installed=False)
+        self.assertFalse(ok1, f"Unmet-dependency .deb falsely reported success: {msg1}")
+        self.assertIn("broken packages", msg1)
+
+        # 2. Even if apt-get install exits 0 without installing package, dpkg -s verification MUST FAIL!
+        ok2, msg2, _ = run_deb_scenario(apt_install_rc=0, dpkg_installed=False)
+        self.assertFalse(ok2, f"Unverified .deb falsely reported success: {msg2}")
+
+        # 3. Genuine installation where apt-get exits 0 AND dpkg -s confirms `install ok installed` -> SUCCEEDS!
+        ok3, msg3, _ = run_deb_scenario(apt_install_rc=0, dpkg_installed=True)
+        self.assertTrue(ok3, f"Valid installed .deb unexpectedly failed: {msg3}")
 
 
 if __name__ == "__main__":
