@@ -25,6 +25,7 @@ STRINGS = {
     "ar": {
         "window_title": "طبيب تطبيقات سديم",
         "btn_close": "إغلاق",
+        "btn_cancel": "إلغاء",
         "btn_copy": "نسخ التقرير",
         "copied_toast": "تم نسخ سجل الخطأ إلى الحافظة",
         "details_title": "تفاصيل السجل التقني",
@@ -35,8 +36,12 @@ STRINGS = {
         "missing_fuse2_desc": "تعذّر تشغيل «{app}» بسبب غياب مكتبة libfuse.so.2. يمكن تشغيله فوراً بوضع الاستخراج التلقائي وتحديث اختصاره ليعمل دائماً.",
         "missing_fuse2_btn": "إصلاح وتشغيل الآن",
         "electron_sandbox_title": "تعارض صلاحيات وضع الحماية (Sandbox)",
-        "electron_sandbox_desc": "توقّف «{app}» بسبب إعدادات ملف chrome-sandbox داخل الأرشيف. يمكن تشغيله فوراً وتحديث الاختصار بوضع التوافق الآمن (--no-sandbox).",
-        "electron_sandbox_btn": "تشغيل بوضع التوافق وإصلاح الاختصار",
+        "electron_sandbox_desc": "توقّف «{app}» بسبب إعدادات ملف chrome-sandbox داخل الأرشيف. يمكنك تشغيله مؤقتاً بتعطيل وضع الحماية (--no-sandbox)، ولا يُعدَّل الاختصار دائماً إلا بعد تأكيدك الصريح للخطر الأمني.",
+        "electron_sandbox_btn": "تشغيل دون وضع الحماية...",
+        "no_sandbox_confirm_title": "تحذير أمني: تعطيل وضع الحماية (--no-sandbox)",
+        "no_sandbox_confirm_body": "تعطيل وضع الحماية (Sandbox) يُزيل طبقة عزل العمليات في Chromium/Electron، ما يزيد خطر تعرض النظام عند فتح صفحات ويب أو ملفات غير موثوقة.\n\nيُفضّل التشغيل لهذه المرة فقط دون تعديل الاختصار. هل تريد التشغيل مرة واحدة أم تعديل اختصار «{app}» تعديلاً دائماً رغم هذا الخطر الأمني؟",
+        "no_sandbox_btn_once": "تشغيل هذه المرة فقط",
+        "no_sandbox_btn_persist": "تعديل الاختصار دائماً رغم الخطر",
         "missing_lib_container_title": "مكتبة ناقصة داخل الحاوية: {lib}",
         "missing_lib_container_desc": "تعذّر تشغيل «{app}» لعدم توفر المكتبة «{lib}» داخل حاوية «{box}». يمكن تثبيتها تلقائياً داخل الحاوية وإعادة التشغيل.",
         "missing_lib_container_btn": "تثبيت المكتبة داخل الحاوية",
@@ -69,6 +74,7 @@ STRINGS = {
     "en": {
         "window_title": "Sadeem App Doctor",
         "btn_close": "Close",
+        "btn_cancel": "Cancel",
         "btn_copy": "Copy Report",
         "copied_toast": "Error log copied to clipboard",
         "details_title": "Technical Log Details",
@@ -79,8 +85,12 @@ STRINGS = {
         "missing_fuse2_desc": "“{app}” could not start because libfuse.so.2 is unavailable. We can launch it immediately using extract-and-run mode and update its launcher.",
         "missing_fuse2_btn": "Fix & Launch Now",
         "electron_sandbox_title": "Electron Sandbox Permission Conflict",
-        "electron_sandbox_desc": "“{app}” exited due to chrome-sandbox permissions inside the archive. We can relaunch it with --no-sandbox and update its shortcut.",
-        "electron_sandbox_btn": "Fix Shortcut & Launch",
+        "electron_sandbox_desc": "“{app}” exited due to chrome-sandbox permissions inside the archive. You can relaunch it without the sandbox (--no-sandbox); its shortcut will not be modified permanently without separate security confirmation.",
+        "electron_sandbox_btn": "Relaunch Without Sandbox...",
+        "no_sandbox_confirm_title": "Security Warning: Disabling Sandbox (--no-sandbox)",
+        "no_sandbox_confirm_body": "Disabling the Chromium/Electron sandbox removes process isolation, increasing security risk when viewing untrusted web content or opening untrusted files.\n\nLaunching once without modifying the shortcut is recommended. Do you want to launch “{app}” once, or permanently add --no-sandbox to its shortcut despite the security risk?",
+        "no_sandbox_btn_once": "Launch Once Only",
+        "no_sandbox_btn_persist": "Permanently Modify Shortcut (Less Secure)",
         "missing_lib_container_title": "Missing Shared Library in Container: {lib}",
         "missing_lib_container_desc": "“{app}” requires “{lib}” inside container “{box}”. Sadeem can install the matching package inside the container and relaunch.",
         "missing_lib_container_btn": "Install Library in Container",
@@ -113,6 +123,11 @@ STRINGS = {
     "fr": {
         "window_title": "Docteur d'applications Sadeem",
         "btn_close": "Fermer",
+        "btn_cancel": "Annuler",
+        "no_sandbox_confirm_title": "Avertissement de sécurité : désactivation du bac à sable (--no-sandbox)",
+        "no_sandbox_confirm_body": "Désactiver le bac à sable Chromium/Electron supprime l'isolation des processus, ce qui augmente le risque de sécurité face aux pages web ou fichiers non fiables.\n\nIl est recommandé de lancer l'application une seule fois sans modifier le raccourci. Voulez-vous lancer « {app} » une fois ou ajouter --no-sandbox de façon permanente malgré le risque ?",
+        "no_sandbox_btn_once": "Lancer une seule fois",
+        "no_sandbox_btn_persist": "Modifier le raccourci définitivement (moins sûr)",
         "btn_copy": "Copier le rapport",
         "copied_toast": "Journal d'erreur copié dans le presse-papiers",
         "details_title": "Détails techniques du journal",
@@ -157,6 +172,11 @@ STRINGS = {
     "es": {
         "window_title": "Doctor de aplicaciones de Sadeem",
         "btn_close": "Cerrar",
+        "btn_cancel": "Cancelar",
+        "no_sandbox_confirm_title": "Advertencia de seguridad: desactivar sandbox (--no-sandbox)",
+        "no_sandbox_confirm_body": "Desactivar el sandbox de Chromium/Electron elimina el aislamiento de procesos, lo que aumenta el riesgo de seguridad ante contenido web o archivos no confiables.\n\nSe recomienda iniciar una sola vez sin modificar el acceso directo. ¿Desea iniciar «{app}» una vez o añadir --no-sandbox permanentemente pese al riesgo?",
+        "no_sandbox_btn_once": "Iniciar solo esta vez",
+        "no_sandbox_btn_persist": "Modificar acceso directo permanentemente (menos seguro)",
         "btn_copy": "Copiar informe",
         "copied_toast": "Registro de errores copiado al portapapeles",
         "details_title": "Detalles técnicos del registro",
@@ -201,6 +221,11 @@ STRINGS = {
     "de": {
         "window_title": "Sadeem App-Doktor",
         "btn_close": "Schließen",
+        "btn_cancel": "Abbrechen",
+        "no_sandbox_confirm_title": "Sicherheitswarnung: Sandbox deaktivieren (--no-sandbox)",
+        "no_sandbox_confirm_body": "Das Deaktivieren der Chromium/Electron-Sandbox hebt die Prozessisolation auf und erhöht das Sicherheitsrisiko bei nicht vertrauenswürdigen Webinhalten oder Dateien.\n\nEin einmaliger Start ohne Änderung der Verknüpfung wird empfohlen. Möchten Sie „{app}“ einmalig starten oder --no-sandbox trotz des Risikos dauerhaft hinzufügen?",
+        "no_sandbox_btn_once": "Nur einmalig starten",
+        "no_sandbox_btn_persist": "Verknüpfung dauerhaft ändern (unsicherer)",
         "btn_copy": "Bericht kopieren",
         "copied_toast": "Fehlerprotokoll in die Zwischenablage kopiert",
         "details_title": "Technische Protokolldetails",
@@ -245,6 +270,11 @@ STRINGS = {
     "tr": {
         "window_title": "Sadeem Uygulama Doktoru",
         "btn_close": "Kapat",
+        "btn_cancel": "İptal",
+        "no_sandbox_confirm_title": "Güvenlik Uyarısı: Korumalı Alanı Devre Dışı Bırakma (--no-sandbox)",
+        "no_sandbox_confirm_body": "Chromium/Electron korumalı alanını devre dışı bırakmak işlem yalıtımını kaldırır ve güvenilmeyen web içeriği veya dosyalara karşı güvenlik riskini artırır.\n\nKısayolu değiştirmeden yalnızca bir kez başlatmanız önerilir. “{app}” uygulamasını bir kez mi başlatmak yoksa riske rağmen kısayolu kalıcı olarak değiştirmek mi istiyorsunuz?",
+        "no_sandbox_btn_once": "Yalnızca Bu Kez Başlat",
+        "no_sandbox_btn_persist": "Kısayolu Kalıcı Olarak Değiştir (Daha Az Güvenli)",
         "btn_copy": "Raporu Kopyala",
         "copied_toast": "Hata günlüğü panoya kopyalandı",
         "details_title": "Teknik Günlük Ayrıntıları",
@@ -289,6 +319,11 @@ STRINGS = {
     "ru": {
         "window_title": "Доктор приложений Sadeem",
         "btn_close": "Закрыть",
+        "btn_cancel": "Отмена",
+        "no_sandbox_confirm_title": "Предупреждение безопасности: отключение песочницы (--no-sandbox)",
+        "no_sandbox_confirm_body": "Отключение песочницы Chromium/Electron снимает изоляцию процессов и повышает риск безопасности при работе с ненадёжными веб-страницами или файлами.\n\nРекомендуется запустить один раз без изменения ярлыка. Запустить «{app}» один раз или навсегда добавить --no-sandbox в ярлык несмотря на риск?",
+        "no_sandbox_btn_once": "Запустить только один раз",
+        "no_sandbox_btn_persist": "Изменить ярлык навсегда (менее безопасно)",
         "btn_copy": "Копировать отчёт",
         "copied_toast": "Журнал ошибок скопирован в буфер обмена",
         "details_title": "Технические детали журнала",
@@ -333,6 +368,11 @@ STRINGS = {
     "pt": {
         "window_title": "Doutor de Aplicações Sadeem",
         "btn_close": "Fechar",
+        "btn_cancel": "Cancelar",
+        "no_sandbox_confirm_title": "Aviso de segurança: desativar sandbox (--no-sandbox)",
+        "no_sandbox_confirm_body": "Desativar a sandbox do Chromium/Electron remove o isolamento de processos, aumentando o risco de segurança com páginas web ou ficheiros não confiáveis.\n\nRecomenda-se iniciar apenas uma vez sem alterar o atalho. Pretende iniciar “{app}” uma vez ou adicionar --no-sandbox permanentemente apesar do risco?",
+        "no_sandbox_btn_once": "Iniciar apenas desta vez",
+        "no_sandbox_btn_persist": "Modificar atalho permanentemente (menos seguro)",
         "btn_copy": "Copiar relatório",
         "copied_toast": "Registo de erro copiado para a área de transferência",
         "details_title": "Detalhes técnicos do registo",
@@ -377,6 +417,11 @@ STRINGS = {
     "it": {
         "window_title": "Dottore delle applicazioni Sadeem",
         "btn_close": "Chiudi",
+        "btn_cancel": "Annulla",
+        "no_sandbox_confirm_title": "Avviso di sicurezza: disattivazione sandbox (--no-sandbox)",
+        "no_sandbox_confirm_body": "Disattivare la sandbox di Chromium/Electron rimuove l'isolamento dei processi, aumentando il rischio di sicurezza con contenuti web o file non attendibili.\n\nSi consiglia di avviare una sola volta senza modificare la scorciatoia. Vuoi avviare «{app}» una volta o aggiungere --no-sandbox in modo permanente nonostante il rischio?",
+        "no_sandbox_btn_once": "Avvia solo questa volta",
+        "no_sandbox_btn_persist": "Modifica scorciatoia permanentemente (meno sicuro)",
         "btn_copy": "Copia rapporto",
         "copied_toast": "Registro errori copiato negli appunti",
         "details_title": "Dettagli tecnici del registro",
@@ -421,6 +466,11 @@ STRINGS = {
     "zh": {
         "window_title": "Sadeem 应用诊断修复",
         "btn_close": "关闭",
+        "btn_cancel": "取消",
+        "no_sandbox_confirm_title": "安全警告：禁用沙箱 (--no-sandbox)",
+        "no_sandbox_confirm_body": "禁用 Chromium/Electron 沙箱会移除进程隔离保护，打开不可信网页或文件时将增加安全风险。\n\n建议仅本次启动而不修改快捷方式。您想仅启动一次“{app}”，还是不顾安全风险永久修改快捷方式？",
+        "no_sandbox_btn_once": "仅本次启动",
+        "no_sandbox_btn_persist": "永久修改快捷方式（降低安全性）",
         "btn_copy": "复制报告",
         "copied_toast": "错误日志已复制到剪贴板",
         "details_title": "技术日志详情",
@@ -465,6 +515,11 @@ STRINGS = {
     "hi": {
         "window_title": "सदीम ऐप डॉक्टर",
         "btn_close": "बंद करें",
+        "btn_cancel": "रद्द करें",
+        "no_sandbox_confirm_title": "सुरक्षा चेतावनी: सैंडबॉक्स अक्षम करना (--no-sandbox)",
+        "no_sandbox_confirm_body": "Chromium/Electron सैंडबॉक्स को अक्षम करने से प्रक्रिया अलगाव हट जाता है, जिससे अविश्वसनीय वेब सामग्री या फ़ाइलों से सुरक्षा जोखिम बढ़ जाता है।\n\nशॉर्टकट बदले बिना केवल एक बार चलाना अनुशंसित है। क्या आप “{app}” को एक बार चलाना चाहते हैं या जोखिम के बावजूद शॉर्टकट को स्थायी रूप से बदलना चाहते हैं?",
+        "no_sandbox_btn_once": "केवल इस बार चलाएँ",
+        "no_sandbox_btn_persist": "शॉर्टकट स्थायी रूप से बदलें (कम सुरक्षित)",
         "btn_copy": "रिपोर्ट कॉपी करें",
         "copied_toast": "त्रुटि लॉग क्लिपबोर्ड पर कॉपी हो गया",
         "details_title": "तकनीकी लॉग विवरण",
@@ -509,6 +564,11 @@ STRINGS = {
     "ur": {
         "window_title": "سدیم ایپ ڈاکٹر",
         "btn_close": "بند کریں",
+        "btn_cancel": "منسوخ کریں",
+        "no_sandbox_confirm_title": "سکیورٹی انتباہ: سینڈ باکس غیر فعال کرنا (--no-sandbox)",
+        "no_sandbox_confirm_body": "Chromium/Electron سینڈ باکس کو غیر فعال کرنے سے پراسیس کی علیحدگی ختم ہو جاتی ہے، جس سے غیر معتبر ویب مواد یا فائلوں سے سکیورٹی خطرہ بڑھ جاتا ہے۔\n\nشارٹ کٹ بدلے بغیر صرف ایک بار چلانا بہتر ہے۔ کیا آپ «{app}» کو ایک بار چلانا چاہتے ہیں یا خطرے کے باوجود شارٹ کٹ کو مستقل طور پر بدلنا چاہتے ہیں؟",
+        "no_sandbox_btn_once": "صرف اس بار چلائیں",
+        "no_sandbox_btn_persist": "خطرے کے باوجود شارٹ کٹ مستقل بدلیں",
         "btn_copy": "رپورٹ کاپی کریں",
         "copied_toast": "خرابی کا لاگ کلپ بورڈ میں کاپی ہو گیا",
         "details_title": "تکنیکی لاگ کی تفصیلات",
@@ -553,6 +613,11 @@ STRINGS = {
     "ms": {
         "window_title": "Doktor Aplikasi Sadeem",
         "btn_close": "Tutup",
+        "btn_cancel": "Batal",
+        "no_sandbox_confirm_title": "Amaran Keselamatan: Nyahdaya Kotak Pasir (--no-sandbox)",
+        "no_sandbox_confirm_body": "Menyahdaya kotak pasir Chromium/Electron membuang pengasingan proses dan meningkatkan risiko keselamatan terhadap kandungan web atau fail tidak dipercayai.\n\nMelancar sekali tanpa mengubah pintasan adalah disyorkan. Adakah anda mahu melancarkan “{app}” sekali sahaja atau mengubah pintasan secara kekal walaupun berisiko?",
+        "no_sandbox_btn_once": "Lancar Sekali Sahaja",
+        "no_sandbox_btn_persist": "Ubah Pintasan Secara Kekal (Kurang Selamat)",
         "btn_copy": "Salin Laporan",
         "copied_toast": "Log ralat disalin ke papan keratan",
         "details_title": "Butiran Log Teknikal",
@@ -597,6 +662,11 @@ STRINGS = {
     "id": {
         "window_title": "Dokter Aplikasi Sadeem",
         "btn_close": "Tutup",
+        "btn_cancel": "Batal",
+        "no_sandbox_confirm_title": "Peringatan Keamanan: Menonaktifkan Sandbox (--no-sandbox)",
+        "no_sandbox_confirm_body": "Menonaktifkan sandbox Chromium/Electron menghapus isolasi proses sehingga meningkatkan risiko keamanan terhadap konten web atau berkas yang tidak tepercaya.\n\nDisarankan menjalankan sekali saja tanpa mengubah pintasan. Apakah Anda ingin menjalankan “{app}” sekali atau mengubah pintasan secara permanen meski berisiko?",
+        "no_sandbox_btn_once": "Jalankan Sekali Saja",
+        "no_sandbox_btn_persist": "Ubah Pintasan Permanen (Kurang Aman)",
         "btn_copy": "Salin Laporan",
         "copied_toast": "Log kesalahan disalin ke papan klip",
         "details_title": "Detail Log Teknis",
@@ -641,6 +711,11 @@ STRINGS = {
     "fa": {
         "window_title": "پزشک برنامه‌های سدیم",
         "btn_close": "بستن",
+        "btn_cancel": "لغو",
+        "no_sandbox_confirm_title": "هشدار امنیتی: غیرفعال‌سازی سندباکس (--no-sandbox)",
+        "no_sandbox_confirm_body": "غیرفعال کردن سندباکس Chromium/Electron جداسازی پردازش‌ها را حذف می‌کند و خطر امنیتی در برابر صفحات وب یا فایل‌های نامطمئن را افزایش می‌دهد.\n\nاجرا فقط برای همین بار بدون تغییر میان‌بر توصیه می‌شود. آیا می‌خواهید «{app}» را یک بار اجرا کنید یا با وجود خطر امنیتی میان‌بر را برای همیشه تغییر دهید؟",
+        "no_sandbox_btn_once": "اجرا فقط همین بار",
+        "no_sandbox_btn_persist": "تغییر دائمی میان‌بر با وجود خطر",
         "btn_copy": "کپی گزارش",
         "copied_toast": "گزارش خطا در حافظه کلیپ‌بورد کپی شد",
         "details_title": "جزئیات گزارش فنی",
@@ -685,6 +760,11 @@ STRINGS = {
     "ps": {
         "window_title": "د سدیم کاريالونو ډاکټر",
         "btn_close": "بندول",
+        "btn_cancel": "لغوه کول",
+        "no_sandbox_confirm_title": "امنیتي خبرداری: د سنډباکس بندول (--no-sandbox)",
+        "no_sandbox_confirm_body": "د Chromium/Electron سنډباکس بندول د پروسې جلاوالی له منځه وړي او د نامطمئن وېب یا فایلونو امنیتي خطر زیاتوي.\n\nغوره ده چې یوازې همدا یو ځل یې د لنډلارې له بدلولو پرته چالان کړئ. ایا غواړئ «{app}» یو ځل چالان کړئ که د خطر سره سره لنډلاره تلپاتې بدله کړئ؟",
+        "no_sandbox_btn_once": "یوازې همدا ځل چالان کړئ",
+        "no_sandbox_btn_persist": "له خطر سره سره لنډلاره تلپاتې بدله کړئ",
         "btn_copy": "راپور کاپي کول",
         "copied_toast": "د تېروتنې راپور کلیپ‌بورډ ته کاپي شو",
         "details_title": "تخنیکي راپور جزئیات",
@@ -729,6 +809,11 @@ STRINGS = {
     "uz": {
         "window_title": "Sadeem ilova shifokori",
         "btn_close": "Yopish",
+        "btn_cancel": "Bekor qilish",
+        "no_sandbox_confirm_title": "Xavfsizlik ogohlantirishi: sandbox'ni o'chirish (--no-sandbox)",
+        "no_sandbox_confirm_body": "Chromium/Electron sandbox'ini o'chirish jarayon izolyatsiyasini olib tashlaydi va ishonchsiz veb-kontent yoki fayllar bilan xavfsizlik xatarini oshiradi.\n\nYorliqni o'zgartirmasdan faqat bir marta ishga tushirish tavsiya etiladi. “{app}” dasturini bir marta ishga tushirasizmi yoki xavfga qaramay yorliqni doimiy o'zgartirasizmi?",
+        "no_sandbox_btn_once": "Faqat bu safar ishga tushirish",
+        "no_sandbox_btn_persist": "Yorliqni doimiy o'zgartirish (xavfliroq)",
         "btn_copy": "Hisobotni nusxalash",
         "copied_toast": "Xatolik jurnali vaqtinchalik xotiraga nusxalandi",
         "details_title": "Texnik jurnal tafsilotlari",
@@ -773,6 +858,11 @@ STRINGS = {
     "tk": {
         "window_title": "Sadeem programma lukmany",
         "btn_close": "Ýapmak",
+        "btn_cancel": "Ýatyrmak",
+        "no_sandbox_confirm_title": "Howpsuzlyk duýduryşy: sandbox öçürmek (--no-sandbox)",
+        "no_sandbox_confirm_body": "Chromium/Electron sandbox-yny öçürmek proses izolýasiýasyny aýyrýar we ynamly däl web mazmuny ýa-da faýllar üçin howpsuzlyk töwekgelçiligini artdyrýar.\n\nGysga ýoly üýtgetmezden diňe bir gezek işletmek maslahat berilýär. «{app}» programmasyny bir gezek işletmek isleýärsiňizmi ýa-da howpa garamazdan gysga ýoly hemişelik üýtgetmek isleýärsiňizmi?",
+        "no_sandbox_btn_once": "Diňe şu gezek işletmek",
+        "no_sandbox_btn_persist": "Gysga ýoly hemişelik üýtgetmek (howplurak)",
         "btn_copy": "Hasabaty göçürmek",
         "copied_toast": "Säwlik žurnaly çalyşyk buferine göçürildi",
         "details_title": "Tehniki žurnal maglumatlary",
@@ -1043,6 +1133,7 @@ def execute_repair_action(
     exec_path: str = "",
     command: str = "",
     desktop_file: str = "",
+    persist_no_sandbox: bool = False,
 ) -> tuple[bool, str]:
     """Execute the recommended one-click repair action and relaunch the app when possible."""
     action = str(diagnosis.get("action_id") or "")
@@ -1076,7 +1167,7 @@ def execute_repair_action(
         return False, _t("err_missing_appimage")
 
     if action == "relaunch_no_sandbox":
-        if desktop_file:
+        if desktop_file and persist_no_sandbox:
             _patch_desktop_file(desktop_file, add_flag="--no-sandbox")
         if target_bin and os.path.exists(target_bin):
             subprocess.Popen(
@@ -1334,6 +1425,57 @@ def _run_gui(args: argparse.Namespace, log_text: str, diagnosis: dict[str, Any])
         def _on_fix(self, _btn: Gtk.Button) -> None:
             if self._busy:
                 return
+            if diagnosis.get("action_id") == "relaunch_no_sandbox":
+                self._confirm_no_sandbox()
+                return
+            self._run_fix_worker(persist_no_sandbox=False)
+
+        def _confirm_no_sandbox(self) -> None:
+            has_desktop = bool(args.desktop_file and os.path.isfile(args.desktop_file))
+            heading = _t("no_sandbox_confirm_title")
+            body = _t("no_sandbox_confirm_body", app=args.app_name or "Application")
+
+            def _handle(resp: str) -> None:
+                if resp == "once":
+                    self._run_fix_worker(persist_no_sandbox=False)
+                elif resp == "persist" and has_desktop:
+                    self._run_fix_worker(persist_no_sandbox=True)
+
+            if hasattr(Adw, "AlertDialog"):
+                dlg = Adw.AlertDialog(heading=heading, body=body)
+                dlg.add_response("cancel", _t("btn_cancel"))
+                dlg.add_response("once", _t("no_sandbox_btn_once"))
+                if has_desktop:
+                    dlg.add_response("persist", _t("no_sandbox_btn_persist"))
+                    dlg.set_response_appearance("persist", Adw.ResponseAppearance.DESTRUCTIVE)
+                dlg.set_response_appearance("once", Adw.ResponseAppearance.SUGGESTED)
+                dlg.set_default_response("once")
+                dlg.set_close_response("cancel")
+
+                def _on_choice(_d: Any, result: Any) -> None:
+                    try:
+                        resp = _d.choose_finish(result)
+                    except Exception:
+                        resp = "cancel"
+                    _handle(resp)
+
+                dlg.choose(self, None, _on_choice)
+            else:
+                dlg = Adw.MessageDialog(transient_for=self, heading=heading, body=body)
+                dlg.add_response("cancel", _t("btn_cancel"))
+                dlg.add_response("once", _t("no_sandbox_btn_once"))
+                if has_desktop:
+                    dlg.add_response("persist", _t("no_sandbox_btn_persist"))
+                    dlg.set_response_appearance("persist", Adw.ResponseAppearance.DESTRUCTIVE)
+                dlg.set_response_appearance("once", Adw.ResponseAppearance.SUGGESTED)
+                dlg.set_default_response("once")
+                dlg.set_close_response("cancel")
+                dlg.connect("response", lambda _d, r: _handle(r))
+                dlg.present()
+
+        def _run_fix_worker(self, *, persist_no_sandbox: bool = False) -> None:
+            if self._busy:
+                return
             self._busy = True
             if self._fix_btn:
                 self._fix_btn.set_sensitive(False)
@@ -1350,6 +1492,7 @@ def _run_gui(args: argparse.Namespace, log_text: str, diagnosis: dict[str, Any])
                         exec_path=args.exec_path or "",
                         command=args.command or "",
                         desktop_file=args.desktop_file or "",
+                        persist_no_sandbox=persist_no_sandbox,
                     )
                 except Exception as exc:
                     ok, msg = False, str(exc)

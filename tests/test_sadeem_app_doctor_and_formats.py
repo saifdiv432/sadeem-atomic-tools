@@ -258,6 +258,55 @@ class TestAppDoctorAndFormats(unittest.TestCase):
         ok3, msg3, _ = run_deb_scenario(apt_install_rc=0, dpkg_installed=True)
         self.assertTrue(ok3, f"Valid installed .deb unexpectedly failed: {msg3}")
 
+    def test_relaunch_no_sandbox_never_patches_desktop_without_explicit_confirmation(self):
+        from unittest import mock
+
+        doc = _load_script("sadeem_app_doctor_b4_mod", "usr/bin/sadeem-app-doctor")
+        diag = doc.diagnose_launch_failure(
+            "FATAL:setuid_sandbox_host.cc: The SUID sandbox helper binary was found",
+            133,
+            app_name="Etcher",
+        )
+        self.assertEqual(diag["action_id"], "relaunch_no_sandbox")
+
+        # Arabic copy must NOT falsely claim --no-sandbox is "safe" ("آمن")
+        self.assertNotIn("الآمن", doc.STRINGS["ar"]["electron_sandbox_desc"])
+        self.assertIn("no_sandbox_confirm_title", doc.STRINGS["ar"])
+        self.assertIn("no_sandbox_confirm_body", doc.STRINGS["ar"])
+        self.assertIn("no_sandbox_confirm_body", doc.STRINGS["en"])
+        self.assertIn("security", doc.STRINGS["en"]["no_sandbox_confirm_body"].lower())
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_bin = os.path.join(td, "etcher")
+            Path(fake_bin).write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+            os.chmod(fake_bin, 0o755)
+            desktop_path = os.path.join(td, "etcher.desktop")
+            orig_desktop = f"[Desktop Entry]\nName=Etcher\nExec={fake_bin} %U\n"
+            Path(desktop_path).write_text(orig_desktop, encoding="utf-8")
+
+            launched = []
+            with mock.patch.object(doc.subprocess, "Popen", side_effect=lambda cmd, **_kw: launched.append(list(cmd))):
+                # Default call (persist_no_sandbox=False): launches once, MUST NOT modify .desktop!
+                ok, _msg = doc.execute_repair_action(diag, exec_path=fake_bin, desktop_file=desktop_path)
+                self.assertTrue(ok)
+                self.assertEqual(launched[-1], [fake_bin, "--no-sandbox"])
+                self.assertEqual(
+                    Path(desktop_path).read_text(encoding="utf-8"),
+                    orig_desktop,
+                    ".desktop shortcut was modified without explicit security confirmation!",
+                )
+
+                # Explicit confirmation (persist_no_sandbox=True): modifies .desktop permanently
+                ok2, _msg2 = doc.execute_repair_action(
+                    diag,
+                    exec_path=fake_bin,
+                    desktop_file=desktop_path,
+                    persist_no_sandbox=True,
+                )
+                self.assertTrue(ok2)
+                updated = Path(desktop_path).read_text(encoding="utf-8")
+                self.assertIn("--no-sandbox", updated)
+
 
 if __name__ == "__main__":
     unittest.main()
